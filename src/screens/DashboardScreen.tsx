@@ -77,7 +77,10 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
     [selectedSchemeId]
   );
 
-  const [draftThreshold, setDraftThreshold] = useState<string>('');
+  const [draftThreshold, setDraftThreshold] = useState<string>(() => {
+    const numCond = activeRule?.all.find((c) => typeof c.value === 'number');
+    return numCond ? String(numCond.value) : '';
+  });
   const [includeMiddleIncome, setIncludeMiddleIncome] = useState<boolean>(false);
   const [ruleActive, setRuleActive] = useState<boolean>(true);
   const [testPreviewText, setTestPreviewText] = useState<string>('');

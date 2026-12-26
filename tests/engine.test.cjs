@@ -123,7 +123,13 @@ test('Chatbot enforces emergency 108, policy refusals, DB grounding, SMS keyword
 
   const dbScheme = generateChatbotReply('Explain Widow Pension', ctx);
   assert.equal(dbScheme.tag, 'DB-GROUNDED');
+  assert.match(dbScheme.text, /Widow Pension/);
+  assert.doesNotMatch(dbScheme.text, /IGNOAPS/);
   assert.match(dbScheme.text, /1,600/);
+
+  const agriScheme = generateChatbotReply('Explain Agricultural Workers Pension', ctx);
+  assert.equal(agriScheme.tag, 'DB-GROUNDED');
+  assert.match(agriScheme.text, /Agricultural Workers Pension/);
 
   const smsVac = generateChatbotReply('SMS: VACCINE', ctx);
   assert.equal(smsVac.tag, 'SMS-KEYWORD');

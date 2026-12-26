@@ -68,6 +68,63 @@ const ELIGIBILITY_DECISION_KEYWORDS = [
   'അർഹതയുണ്ടോ എന്ന് തീരുമാനിക്കൂ',
 ];
 
+const GENERIC_SCHEME_TOKENS = new Set([
+  'pension',
+  'yojana',
+  'scheme',
+  'mission',
+  'health',
+  'insurance',
+  'programme',
+  'women',
+  'workers',
+  'housing',
+  'national',
+  'post',
+  'matric',
+  'scholarships',
+]);
+
+function findBestMatchingScheme(qLower: string, schemes: Scheme[]): Scheme | undefined {
+  let bestScheme: Scheme | undefined;
+  let bestScore = 0;
+
+  for (const s of schemes) {
+    let score = 0;
+    const nameLower = s.name.toLowerCase();
+    const idPhrase = s.id.replace(/_/g, ' ');
+    if (qLower.includes(nameLower) || (s.nameMl && qLower.includes(s.nameMl))) {
+      score += 100;
+    }
+    if (qLower.includes(idPhrase) || qLower.includes(s.id)) {
+      score += 50;
+    }
+
+    const tokens = nameLower.split(/[\s/()\-]+/).filter((t) => t.length >= 3);
+    for (const tok of tokens) {
+      if (qLower.includes(tok)) {
+        score += GENERIC_SCHEME_TOKENS.has(tok) ? 1 : 10;
+      }
+    }
+
+    if (s.nameMl) {
+      const mlTokens = s.nameMl.split(/[\s/()\-]+/).filter((t) => t.length >= 3);
+      for (const tok of mlTokens) {
+        if (qLower.includes(tok)) {
+          score += 10;
+        }
+      }
+    }
+
+    if (score > bestScore) {
+      bestScore = score;
+      bestScheme = s;
+    }
+  }
+
+  return bestScore >= 5 ? bestScheme : undefined;
+}
+
 export function generateChatbotReply(queryRaw: string, ctx: ChatbotContext): ChatbotResponse {
   const query = queryRaw.trim();
   const qLower = query.toLowerCase();
@@ -158,9 +215,7 @@ export function generateChatbotReply(queryRaw: string, ctx: ChatbotContext): Cha
     ctx.selectedMember &&
     ctx.selectedMemberResults
   ) {
-    const mentionedScheme = ctx.schemes.find(
-      (s) => qLower.includes(s.name.toLowerCase()) || qLower.includes(s.id.replace('_', ' '))
-    );
+    const mentionedScheme = findBestMatchingScheme(qLower, ctx.schemes);
     if (mentionedScheme) {
       const res = ctx.selectedMemberResults.find((r) => r.scheme.id === mentionedScheme.id);
       if (res) {
@@ -234,14 +289,7 @@ export function generateChatbotReply(queryRaw: string, ctx: ChatbotContext): Cha
   }
 
   // 9. Scheme explanation lookup (English or Malayalam)
-  const matchedScheme = ctx.schemes.find((s) => {
-    const tokens = s.name.toLowerCase().split(/[\s/()]+/).filter((t) => t.length >= 4);
-    return (
-      qLower.includes(s.name.toLowerCase()) ||
-      qLower.includes(s.nameMl) ||
-      tokens.some((t) => qLower.includes(t))
-    );
-  });
+  const matchedScheme = findBestMatchingScheme(qLower, ctx.schemes);
 
   if (matchedScheme) {
     return {
