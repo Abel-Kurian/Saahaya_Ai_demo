@@ -124,6 +124,14 @@ export interface EligibilityRule {
 
 export type EligibilityOutcome = 'eligible' | 'missing_info' | 'not_eligible';
 
+export interface MlRankingInfo {
+  ensemblePct: number;
+  rfPct: number;
+  gbPct: number;
+  nnPct: number;
+  drivers: string[];
+}
+
 export interface EligibilityResult {
   scheme: Scheme;
   ruleVersion: number;
@@ -134,6 +142,7 @@ export interface EligibilityResult {
   docsRequired: string[];
   docsHeld: string[];
   score: number;
+  mlRanking?: MlRankingInfo;
 }
 
 export type ApplicationStatus =

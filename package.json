@@ -23,7 +23,8 @@
     "tunnel": "expo start --tunnel ngrok",
     "android": "expo start --android",
     "ios": "expo start --ios",
-    "web": "expo start --web"
+    "web": "expo start --web",
+    "train-ml": "node ml/trainHybridRanker.cjs"
   },
   "private": true
 }

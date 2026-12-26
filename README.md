@@ -26,6 +26,7 @@ Most government welfare portals are pull-based: citizens must know a scheme exis
 | **Offline-First & Outbox Sync** | Toggle `ONLINE` / `OFFLINE (SQLite+Outbox)`, queue offline registrations & updates, flush via batch sync with audit logging | [`App.tsx`](App.tsx), [`src/storage/offlineStore.ts`](src/storage/offlineStore.ts) |
 | **19+ Welfare Schemes Catalogue** | English + Malayalam names, benefits, required documents, application portals, and versioned JSON eligibility rules | [`src/data/schemesCatalog.ts`](src/data/schemesCatalog.ts) |
 | **Deterministic Eligibility Engine** | Evaluates `all` / `any` / `none` rules, returns `eligible` / `missing_info` / `not_eligible` with exact reasons and ranking score | [`src/engine/eligibilityEngine.ts`](src/engine/eligibilityEngine.ts) |
+| **Hybrid ML Ranking Ensemble (RF+GB+NN)** | Stage-2 trained Random Forest + Gradient Boosting + Neural Network ranker with explainable drivers (`income × region × caste`, benefit, readiness) | [`ml/trainHybridRanker.cjs`](ml/trainHybridRanker.cjs), [`src/engine/mlRanker.ts`](src/engine/mlRanker.ts), [`src/engine/hybridRankerModel.json`](src/engine/hybridRankerModel.json) |
 | **Household Profiling & Printed Card** | Register households/members with consent, Aadhaar last-4-digit privacy limit, and SMS/printable benefit card preview | [`src/screens/HouseholdsScreen.tsx`](src/screens/HouseholdsScreen.tsx) |
 | **Application Tracker & OCR** | 5-stage application stepper, stuck-application flags, and simulated certificate OCR auto-fill with ASHA confirmation | [`src/screens/ApplicationsScreen.tsx`](src/screens/ApplicationsScreen.tsx) |
 | **Vaccination, ANC & Elderly Care** | Tiered escalation (`L1 → L2 +3d → L3 +7d`), daily scheduler simulation, dose completion, ANC & BP/DM/bedridden logs | [`src/screens/CareScreen.tsx`](src/screens/CareScreen.tsx) |
@@ -71,7 +72,12 @@ sahaaya-ai-demo/
 │   │   └── seedData.ts                 # Mulanthuruthy Ward 4 & 5 synthetic demo data + OCR samples
 │   ├── engine/
 │   │   ├── eligibilityEngine.ts        # Fact normalizer, deterministic rule evaluator & rule re-check
+│   │   ├── mlRanker.ts                 # On-device RF + GB + MLP hybrid ML ranker & drivers
+│   │   ├── hybridRankerModel.json      # Trained ensemble weights, trees & scaler parameters
 │   │   └── chatbotEngine.ts            # Grounded EN/ML chatbot with 108 & refusal guardrails
+│   └── ...
+├── ml/
+│   └── trainHybridRanker.cjs           # Training & evaluation pipeline (2,880 train / 720 test)
 │   ├── screens/
 │   │   ├── HouseholdsScreen.tsx        # Household registration, eligibility view & printed card
 │   │   ├── ApplicationsScreen.tsx      # Application lifecycle tracker & simulated certificate OCR

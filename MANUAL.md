@@ -40,11 +40,12 @@ cd C:\Users\PRO\.gemini\antigravity\scratch\sahaaya-ai-demo
 3. Notice `Pending: 1` and the `OUTBOX PENDING` badge on the household card.
 4. Switch back to **ONLINE** and tap **Sync Now** to flush the outbox.
 
-### Step 2 — Deterministic Scheme Eligibility & Printed Card (`Households` tab)
+### Step 2 — Deterministic Scheme Eligibility, Hybrid ML Ranking & Printed Card (`Households` tab)
 1. Tap any member chip (e.g., **Lakshmi Amma** or **Fathima Beevi**) to evaluate all **19 Kerala & Central schemes**.
 2. Inspect **ELIGIBLE**, **MISSING INFO**, or **NOT ELIGIBLE** badges along with matched/excluded rule reasons, rule version, and held vs. required documents.
-3. Tap **SMS / Printed Card** to preview the paper/SMS summary for citizens without smartphones.
-4. Tap **Start Application →** on any eligible scheme to move it to the tracker.
+3. Toggle between **Hybrid ML Rank (RF+GB+NN)** and **Rules Value** to see the Stage-2 trained ensemble priority %, `RF / GB / NN` sub-scores, and explainable feature drivers (`income × region × caste`, benefit value, document readiness).
+4. Tap **SMS / Printed Card** to preview the paper/SMS summary for citizens without smartphones.
+5. Tap **Start Application →** on any eligible scheme to move it to the tracker.
 
 ### Step 3 — Application Lifecycle & Document OCR (`Track & OCR` tab)
 1. Tap **Advance Status** on an application to step it through `recommended → applied → verified → sanctioned → paid`.
@@ -62,8 +63,8 @@ Tap any quick-prompt chip or type in English/Malayalam:
 - **Emergency Guardrail (`EMERGENCY-108`)**: `"Chest pain emergency"` → immediately instructs calling **108**.
 - **Grievance Logging (`GRIEVANCE-LOGGED`)**: `"Complaint: Pension delayed"` → logs directly into the grievance tracker.
 
-### Step 6 — Ward Analytics, Rule Editor & Scheme Alerts (`Ward & Rules` tab)
-1. In **Ward Analytics**, review household totals, eligible-vs-applied-vs-paid uptake bars, and ward workload.
+### Step 6 — Ward Analytics, ML Model Card, Rule Editor & Scheme Alerts (`Ward & Rules` tab)
+1. In **Ward Analytics**, review household totals, eligible-vs-applied-vs-paid uptake bars, ward workload, and the **Sahaaya-Hybrid-Ranker-v1** evaluation card (`Rules Baseline` vs `RF`, `GB`, `MLP-16`, and `Hybrid Ensemble`).
 2. In **No-Code Rule Editor**, pick a scheme (e.g., IGNOAPS), lower the age threshold (e.g., `50`), tap **Test Rule on Households**, and then **Publish & Re-check Households** to generate a **Scheme-Change Alert** for newly eligible members.
 3. In **Grievances**, submit or advance complaints (`Open → Assigned → Resolved`) and inspect the **Security Audit Log**.
 4. Tap **↺ Reset Demo Data to Initial Seed** in **Ward Analytics** anytime before presenting to restore the clean initial dataset.

@@ -14,6 +14,7 @@ import {
   evaluateMemberAllSchemes,
   findNewlyEligibleAfterRuleUpdate,
 } from '../engine/eligibilityEngine';
+import { getHybridModelMetadata } from '../engine/mlRanker';
 import { COLORS, sharedStyles } from '../theme';
 import {
   Application,
@@ -63,6 +64,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
   onResetDemo,
 }) => {
   const [subTab, setSubTab] = useState<'analytics' | 'rules' | 'grievances'>('analytics');
+  const mlMeta = useMemo(() => getHybridModelMetadata(), []);
 
   // Rule editor state
   const [selectedSchemeId, setSelectedSchemeId] = useState<string>('ignoaps');
@@ -327,6 +329,46 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
                 </View>
               );
             })}
+          </View>
+
+          {/* Hybrid ML Ranker Model Card */}
+          <View style={sharedStyles.card}>
+            <View style={sharedStyles.rowBetween}>
+              <Text style={sharedStyles.sectionTitle}>{mlMeta.modelName}</Text>
+              <View style={[sharedStyles.badge, { backgroundColor: COLORS.infoLight }]}>
+                <Text style={[sharedStyles.badgeText, { color: COLORS.info }]}>
+                  {mlMeta.featureCount} FEATURES
+                </Text>
+              </View>
+            </View>
+            <Text style={sharedStyles.subtitle}>
+              Stage 1 Rules filter eligibility; Stage 2 Ensemble ({mlMeta.metrics.trainSamples} train / {mlMeta.metrics.testSamples} test) ranks priority.
+            </Text>
+            <View style={{ marginTop: 8 }}>
+              {[
+                { label: 'Rules-Only Baseline', m: mlMeta.metrics.rulesBaseline, hi: false },
+                { label: 'Random Forest (20 trees)', m: mlMeta.metrics.randomForest, hi: false },
+                { label: 'Gradient Boosting (30 trees)', m: mlMeta.metrics.gradientBoosting, hi: false },
+                { label: 'Neural Network (MLP-16)', m: mlMeta.metrics.neuralNetwork, hi: false },
+                { label: 'Hybrid Ensemble (RF+GB+NN)', m: mlMeta.metrics.hybridEnsemble, hi: true },
+              ].map((row) => (
+                <View
+                  key={row.label}
+                  style={[
+                    styles.wardRow,
+                    sharedStyles.rowBetween,
+                    row.hi && { backgroundColor: COLORS.primaryLight, paddingHorizontal: 6, borderRadius: 6 },
+                  ]}
+                >
+                  <Text style={{ fontSize: 12, fontWeight: row.hi ? '800' : '600', color: COLORS.text }}>
+                    {row.label}
+                  </Text>
+                  <Text style={{ fontSize: 11, fontWeight: '700', color: row.hi ? COLORS.primaryDark : COLORS.textMuted }}>
+                    Acc {row.m.accuracy}% • F1 {row.m.f1}% • AUC {row.m.rocAuc}
+                  </Text>
+                </View>
+              ))}
+            </View>
           </View>
 
           <Pressable style={[sharedStyles.secondaryBtn, { marginTop: 4 }]} onPress={onResetDemo}>

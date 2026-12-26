@@ -60,6 +60,7 @@ export const HouseholdsScreen: React.FC<HouseholdsScreenProps> = ({
   const [wardFilter, setWardFilter] = useState<string>('ALL');
   const [searchQuery, setSearchQuery] = useState('');
   const [showNotEligible, setShowNotEligible] = useState(false);
+  const [rankByMl, setRankByMl] = useState(true);
   const [registerModalVisible, setRegisterModalVisible] = useState(false);
   const [addMemberModalVisible, setAddMemberModalVisible] = useState(false);
   const [cardModalVisible, setCardModalVisible] = useState(false);
@@ -124,9 +125,16 @@ export const HouseholdsScreen: React.FC<HouseholdsScreenProps> = ({
   }, [selectedMember, selectedHousehold, rules]);
 
   const eligibleCount = eligibilityResults.filter((r) => r.outcome === 'eligible').length;
-  const visibleResults = showNotEligible
-    ? eligibilityResults
-    : eligibilityResults.filter((r) => r.outcome !== 'not_eligible');
+  const sortedResults = useMemo(() => {
+    const list = showNotEligible
+      ? [...eligibilityResults]
+      : eligibilityResults.filter((r) => r.outcome !== 'not_eligible');
+    if (!rankByMl) {
+      return list.sort((a, b) => b.score - a.score);
+    }
+    return list;
+  }, [eligibilityResults, showNotEligible, rankByMl]);
+  const visibleResults = sortedResults;
 
   const handleCreateHousehold = () => {
     if (!headName.trim() || !dataConsent) {
@@ -368,6 +376,27 @@ export const HouseholdsScreen: React.FC<HouseholdsScreenProps> = ({
             </Pressable>
           </View>
 
+          <View style={[sharedStyles.rowBetween, { marginBottom: 8 }]}>
+            <View style={sharedStyles.row}>
+              <Pressable
+                style={[sharedStyles.pill, rankByMl && sharedStyles.pillActive]}
+                onPress={() => setRankByMl(true)}
+              >
+                <Text style={[sharedStyles.pillText, rankByMl && sharedStyles.pillTextActive]}>
+                  Hybrid ML Rank (RF+GB+NN)
+                </Text>
+              </Pressable>
+              <Pressable
+                style={[sharedStyles.pill, !rankByMl && sharedStyles.pillActive]}
+                onPress={() => setRankByMl(false)}
+              >
+                <Text style={[sharedStyles.pillText, !rankByMl && sharedStyles.pillTextActive]}>
+                  Rules Value
+                </Text>
+              </Pressable>
+            </View>
+          </View>
+
           <View style={[sharedStyles.rowBetween, { marginBottom: 10 }]}>
             <Text style={{ fontSize: 12, color: COLORS.textMuted }}>
               Show non-matching schemes too
@@ -375,7 +404,7 @@ export const HouseholdsScreen: React.FC<HouseholdsScreenProps> = ({
             <Switch value={showNotEligible} onValueChange={setShowNotEligible} />
           </View>
 
-          {visibleResults.map((res) => {
+          {visibleResults.map((res, idx) => {
             const isEligible = res.outcome === 'eligible';
             const isMissing = res.outcome === 'missing_info';
             const badgeBg = isEligible
@@ -415,6 +444,24 @@ export const HouseholdsScreen: React.FC<HouseholdsScreenProps> = ({
                   {res.scheme.level} • {res.scheme.category} • Rule v{res.ruleVersion}
                   {res.scheme.statusNote ? ` • ⚠️ ${res.scheme.statusNote}` : ''}
                 </Text>
+
+                {res.mlRanking && (
+                  <View style={styles.mlBox}>
+                    <View style={sharedStyles.rowBetween}>
+                      <Text style={styles.mlTitle}>
+                        {rankByMl ? `Rank #${idx + 1} • ` : ''}Hybrid ML Priority: {res.mlRanking.ensemblePct}%
+                      </Text>
+                      <Text style={styles.mlVotes}>
+                        RF {res.mlRanking.rfPct}% • GB {res.mlRanking.gbPct}% • NN {res.mlRanking.nnPct}%
+                      </Text>
+                    </View>
+                    {res.mlRanking.drivers.map((drv, dIdx) => (
+                      <Text key={dIdx} style={styles.mlDriver}>
+                        {drv}
+                      </Text>
+                    ))}
+                  </View>
+                )}
 
                 {res.matchedReasons.length > 0 && (
                   <View style={styles.reasonBox}>
@@ -846,6 +893,15 @@ const styles = StyleSheet.create({
   reasonLabel: { fontSize: 11, fontWeight: '700', color: COLORS.success, marginBottom: 2 },
   reasonItem: { fontSize: 12, color: '#166534' },
   docsLine: { fontSize: 11, color: COLORS.textMuted, marginTop: 8 },
+  mlBox: {
+    marginTop: 8,
+    padding: 8,
+    borderRadius: 8,
+    backgroundColor: COLORS.infoLight,
+  },
+  mlTitle: { fontSize: 11, fontWeight: '800', color: '#1E3A8A' },
+  mlVotes: { fontSize: 10, fontWeight: '700', color: COLORS.info },
+  mlDriver: { fontSize: 11, color: '#1E40AF', marginTop: 2 },
   modalOverlay: {
     flex: 1,
     backgroundColor: 'rgba(0,0,0,0.45)',

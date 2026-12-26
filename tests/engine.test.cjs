@@ -12,6 +12,7 @@ const {
   evaluateMemberAllSchemes,
   findNewlyEligibleAfterRuleUpdate,
 } = require('../.tmp-test/engine/eligibilityEngine.js');
+const { getHybridModelMetadata } = require('../.tmp-test/engine/mlRanker.js');
 
 test('Catalog contains all 19 Kerala and Central schemes with active rules', () => {
   assert.equal(SCHEMES_CATALOG.length, 19);
@@ -131,4 +132,32 @@ test('Chatbot enforces emergency 108, policy refusals, DB grounding, SMS keyword
   const grv = generateChatbotReply('Complaint: Ration card link failed', ctx);
   assert.equal(grv.tag, 'GRIEVANCE-LOGGED');
   assert.equal(logged, 'Ration card link failed');
+});
+
+test('Hybrid ML ranker scores eligible schemes with RF+GB+NN, exposes metrics, and never promotes not_eligible', () => {
+  const meta = getHybridModelMetadata();
+  assert.equal(meta.modelName, 'Sahaaya-Hybrid-Ranker-v1');
+  assert.equal(meta.featureCount, 26);
+  assert.ok(meta.metrics.hybridEnsemble.accuracy > meta.metrics.rulesBaseline.accuracy);
+  assert.ok(meta.metrics.hybridEnsemble.rocAuc > 0.95);
+
+  const hh = SEED_HOUSEHOLDS.find((h) => h.id === 'hh_001');
+  const lakshmi = SEED_MEMBERS.find((m) => m.id === 'mem_001');
+  const results = evaluateMemberAllSchemes(lakshmi, hh, SCHEMES_CATALOG, DEFAULT_RULES);
+
+  const eligible = results.filter((r) => r.outcome === 'eligible');
+  const notEligible = results.filter((r) => r.outcome === 'not_eligible');
+
+  assert.ok(eligible.length > 0);
+  for (const r of eligible) {
+    assert.ok(r.mlRanking, `Expected mlRanking for eligible scheme ${r.scheme.id}`);
+    assert.ok(r.mlRanking.ensemblePct >= 0 && r.mlRanking.ensemblePct <= 100);
+    assert.ok(r.mlRanking.rfPct >= 0 && r.mlRanking.rfPct <= 100);
+    assert.ok(r.mlRanking.gbPct >= 0 && r.mlRanking.gbPct <= 100);
+    assert.ok(r.mlRanking.nnPct >= 0 && r.mlRanking.nnPct <= 100);
+    assert.ok(r.mlRanking.drivers.length > 0);
+  }
+  for (const r of notEligible) {
+    assert.equal(r.mlRanking, undefined, `ML must not score not_eligible scheme ${r.scheme.id}`);
+  }
 });

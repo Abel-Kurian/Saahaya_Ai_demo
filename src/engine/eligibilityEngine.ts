@@ -7,6 +7,7 @@ import {
   RuleCondition,
   Scheme,
 } from '../types/models';
+import { scoreWithHybridModel } from './mlRanker';
 
 export function computeAgeYears(dob: string, refDate: Date = new Date()): number {
   const birth = new Date(dob);
@@ -160,13 +161,29 @@ export function evaluateMemberAllSchemes(
   schemes: Scheme[],
   rules: EligibilityRule[]
 ): EligibilityResult[] {
+  const age = computeAgeYears(member.dob);
   const results: EligibilityResult[] = [];
   for (const scheme of schemes) {
     const activeRule = rules.find((r) => r.schemeId === scheme.id && r.active);
     if (!activeRule) continue;
-    results.push(evaluateRuleForMember(member, household, scheme, activeRule));
+    const baseResult = evaluateRuleForMember(member, household, scheme, activeRule);
+    const mlRanking = scoreWithHybridModel(member, household, age, baseResult, activeRule);
+    results.push({
+      ...baseResult,
+      mlRanking,
+    });
   }
-  return results.sort((a, b) => b.score - a.score);
+
+  const tierRank = (o: EligibilityOutcome) =>
+    o === 'eligible' ? 2 : o === 'missing_info' ? 1 : 0;
+
+  return results.sort((a, b) => {
+    const tDiff = tierRank(b.outcome) - tierRank(a.outcome);
+    if (tDiff !== 0) return tDiff;
+    const mlDiff = (b.mlRanking?.ensemblePct ?? 0) - (a.mlRanking?.ensemblePct ?? 0);
+    if (mlDiff !== 0) return mlDiff;
+    return b.score - a.score;
+  });
 }
 
 export function findNewlyEligibleAfterRuleUpdate(
