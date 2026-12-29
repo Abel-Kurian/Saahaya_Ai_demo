@@ -5,6 +5,7 @@ import { AccountList } from '../components/AccountSheets';
 import { NewPassword } from './SignInScreen';
 import { getHybridModelMetadata, ModelMetrics } from '../engine/mlRanker';
 import { simulateSync } from '../store/actions';
+import { usesSqlite } from '../storage/offlineStore';
 import { useStore } from '../store/AppStore';
 import { COLORS } from '../theme';
 import { formatDate } from '../utils/dates';
@@ -16,9 +17,9 @@ interface Props {
 }
 
 export function SettingsScreen({ links, onGo }: Props) {
-  const { data, session, today, signOut, setLanguage, toggleOnline, run, advanceDay, resetDemo, allowed, notify } = useStore();
+  const { data, session, today, signOut, setLanguage, toggleOnline, run, advanceDay, loadSamples, removeFamilies, allowed, notify } = useStore();
   const { lang, tr } = useLanguage();
-  const [confirmReset, setConfirmReset] = useState(false);
+  const [confirm, setConfirm] = useState<'samples' | 'remove' | null>(null);
   const [changing, setChanging] = useState(false);
   const writes = session.role === 'ASHA';
 
@@ -96,24 +97,46 @@ export function SettingsScreen({ links, onGo }: Props) {
             </Row>
           </Row>
         </Card>
-        <Button kind="secondary" icon="refresh" label={tr('Reset demo data', 'ഡെമോ വീണ്ടും തുടങ്ങുക')} onPress={() => setConfirmReset(true)} />
       </Section>
+
+      {session.role === 'ADMIN' && (
+        <Section title={tr('Records on this device', 'ഈ ഉപകരണത്തിലെ വിവരങ്ങൾ')} note={`${tr(`${data.households.length} families and ${data.members.length} people`, `${data.households.length} കുടുംബങ്ങൾ, ${data.members.length} പേർ`)}. ${usesSqlite() ? tr('Kept in an SQLite database on this phone.', 'ഈ ഫോണിലെ SQLite ഡാറ്റാബേസിൽ.') : tr('Kept in this device’s app storage.', 'ഈ ഉപകരണത്തിന്റെ സ്റ്റോറേജിൽ.')}`}>
+          <Row wrap>
+            <Button kind="secondary" icon="refresh" label={tr('Load sample families', 'സാമ്പിൾ കുടുംബങ്ങൾ ചേർക്കുക')} onPress={() => setConfirm('samples')} />
+            {data.households.length > 0 && <Button kind="secondary" icon="trash-outline" label={tr('Remove all families', 'എല്ലാ കുടുംബങ്ങളും നീക്കുക')} onPress={() => setConfirm('remove')} />}
+          </Row>
+        </Section>
+      )}
 
       <Sheet visible={changing} onClose={() => setChanging(false)} title={tr('Change password', 'പാസ്‌വേഡ് മാറ്റുക')}>
         <NewPassword tr={tr} accountId={session.accountId ?? ''} onDone={() => { setChanging(false); notify(tr('Password changed', 'പാസ്‌വേഡ് മാറ്റി')); }} />
       </Sheet>
       <Sheet
-        visible={confirmReset}
-        onClose={() => setConfirmReset(false)}
-        title={tr('Reset demo data?', 'ഡെമോ വീണ്ടും തുടങ്ങണോ?')}
+        visible={confirm !== null}
+        onClose={() => setConfirm(null)}
+        title={confirm === 'remove' ? tr('Remove all families?', 'എല്ലാ കുടുംബങ്ങളും നീക്കണോ?') : tr('Load the sample families?', 'സാമ്പിൾ കുടുംബങ്ങൾ ചേർക്കണോ?')}
         footer={
           <>
-            <Button grow kind="secondary" label={tr('Keep my changes', 'വേണ്ട')} onPress={() => setConfirmReset(false)} />
-            <Button grow kind="danger" label={tr('Reset demo data', 'വീണ്ടും തുടങ്ങുക')} onPress={() => { resetDemo(); setConfirmReset(false); notify(tr('Demo data reset', 'ഡെമോ വീണ്ടും തുടങ്ങി')); }} />
+            <Button grow kind="secondary" label={tr('Cancel', 'വേണ്ട')} onPress={() => setConfirm(null)} />
+            <Button
+              grow
+              kind="danger"
+              label={confirm === 'remove' ? tr('Remove families', 'നീക്കുക') : tr('Replace with samples', 'മാറ്റുക')}
+              onPress={() => {
+                if (confirm === 'remove') removeFamilies();
+                else loadSamples();
+                notify(confirm === 'remove' ? tr('All families removed', 'എല്ലാ കുടുംബങ്ങളും നീക്കി') : tr('Sample families loaded', 'സാമ്പിൾ കുടുംബങ്ങൾ ചേർത്തു'));
+                setConfirm(null);
+              }}
+            />
           </>
         }
       >
-        <Text>{tr('Every household, application and rule change you made on this device will be removed. The original demo families come back. Accounts stay as they are.', 'ഈ ഉപകരണത്തിൽ വരുത്തിയ എല്ലാ മാറ്റങ്ങളും നീക്കും. ആദ്യത്തെ ഡെമോ കുടുംബങ്ങൾ തിരികെ വരും.')}</Text>
+        <Text>
+          {confirm === 'remove'
+            ? tr('Every family, application, health record and grievance on this device will be deleted. This can’t be undone. Schemes, rules and accounts stay.', 'ഈ ഉപകരണത്തിലെ എല്ലാ കുടുംബങ്ങളും അപേക്ഷകളും ആരോഗ്യ രേഖകളും പരാതികളും മായ്ക്കും. തിരികെ കിട്ടില്ല. പദ്ധതികളും ചട്ടങ്ങളും അക്കൗണ്ടുകളും നിലനിൽക്കും.')
+            : tr('Every family and rule change on this device will be replaced by 8 invented families. This can’t be undone. Accounts stay.', 'ഈ ഉപകരണത്തിലെ എല്ലാ കുടുംബങ്ങൾക്കും ചട്ട മാറ്റങ്ങൾക്കും പകരം 8 സാങ്കൽപ്പിക കുടുംബങ്ങൾ വരും. തിരികെ കിട്ടില്ല. അക്കൗണ്ടുകൾ നിലനിൽക്കും.')}
+        </Text>
       </Sheet>
     </Screen>
   );

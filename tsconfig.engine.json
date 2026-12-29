@@ -21,6 +21,7 @@
     "src/auth/demo.ts",
     "src/auth/pbkdf2.ts",
     "src/utils/qr.ts",
-    "src/storage/chunks.ts"
+    "src/storage/chunks.ts",
+    "src/storage/sqlStore.ts"
   ]
 }

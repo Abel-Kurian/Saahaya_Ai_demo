@@ -86,7 +86,9 @@ right, and the Android app compiles for the phone's JavaScript engine. Still to 
     The field reader got all 75 fields right from 20 computer-made certificates put through real OCR.
     Real photos will be harder. Done when: 20 real sample papers are photographed and the rate is known.
 [ ] Time the app with 500 households on a 3 GB phone. Done when: it opens in under a second.
-Moved: SQLite now comes with the server, since sync is what needs proper tables.
+[ ] SQLite on the phone (Phase 2 of the original plan, brought forward). Written: 11 tables, only changed
+    rows saved, old records moved across. The same SQL passes tests on a real SQLite database. Needs
+    npm install, then a check on a phone: Settings should say "Kept in an SQLite database".
 
 
 STAGE 4 - SERVER AND SYNC                                                     DEFERRED at your request
@@ -96,7 +98,7 @@ Order inside this stage matters: access rules before data.
    try to break ward isolation first. The app's own role checks are not enough by themselves.
 2. FastAPI: login (JWT), then /sync, then the endpoints on slides 70 and 74. Move the rules engine
    as data so phone and server give the same answer; reuse the cases in tests/.
-3. Real sync, with SQLite on the phone. The outbox exists; sending is simulated. Done when: a phone kept offline for 24 hours
+3. Real sync from the phone's SQLite database. The outbox exists; sending is simulated. Done when: a phone kept offline for 24 hours
    with 50 changes syncs with none lost and none doubled.
 4. SMS through a DLT-registered gateway. Registration takes weeks, so apply early.
    Never send without consent; keep the printed-card route.

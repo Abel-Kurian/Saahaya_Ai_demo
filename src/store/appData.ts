@@ -44,23 +44,43 @@ export function refreshReminders(data: AppData, today: string): AppData {
   return { ...data, reminders: runReminders(data.reminders, allCareEvents(data, today), data.members, data.households, today) };
 }
 
+/** A new device: the scheme list and its rules, and no families. */
+export function createEmptyData(): AppData {
+  return {
+    version: 2,
+    session: null,
+    language: 'en',
+    isOnline: true,
+    clockOffset: 0,
+    households: [],
+    members: [],
+    applications: [],
+    chronicFollowUps: [],
+    grievances: [],
+    schemes: SCHEMES_CATALOG,
+    rules: DEFAULT_RULES,
+    reminders: [],
+    schemeAlerts: [],
+    outbox: [],
+    auditLog: [],
+  };
+}
+
+/** Takes every family off the device. Schemes, published rules and the audit log stay. */
+export function removeFamilies(data: AppData, today: string = todayISO()): AppData {
+  const { session, language, isOnline, clockOffset, schemes, rules, auditLog } = data;
+  const entry: AuditLogEntry = {
+    id: `aud_${Date.now().toString(36)}_clear`,
+    actorRole: session?.role ?? 'ADMIN',
+    actorName: session?.name,
+    action: 'Removed all families',
+    details: `${data.households.length} households on ${today}`,
+    timestamp: new Date().toISOString(),
+  };
+  return { ...createEmptyData(), session, language, isOnline, clockOffset, schemes, rules, auditLog: [entry, ...auditLog] };
+}
+
+/** A fresh start with the sample families from seedData.ts. After loading they are ordinary records. */
 export function createInitialData(today: string = todayISO()): AppData {
-  const seed = buildSeed(today);
-  return refreshReminders(
-    {
-      version: 2,
-      session: null,
-      language: 'en',
-      isOnline: true,
-      clockOffset: 0,
-      ...seed,
-      schemes: SCHEMES_CATALOG,
-      rules: DEFAULT_RULES,
-      reminders: [],
-      schemeAlerts: [],
-      outbox: [],
-      auditLog: [],
-    },
-    today
-  );
+  return refreshReminders({ ...createEmptyData(), ...buildSeed(today) }, today);
 }

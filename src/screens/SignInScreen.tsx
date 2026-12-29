@@ -42,7 +42,7 @@ export function SignInScreen(gate: Gate) {
         {step === 'unsupported' && (
           <Banner tone="danger">{tr('This phone can’t store passwords safely yet, so sign-in is off. Stop the app, run “npm install” in the project folder, then start it again.', 'ഈ ഫോണിൽ പാസ്‌വേഡ് സുരക്ഷിതമായി സൂക്ഷിക്കാൻ ഇപ്പോൾ കഴിയില്ല. പ്രോജക്റ്റ് ഫോൾഡറിൽ “npm install” പ്രവർത്തിപ്പിച്ച് വീണ്ടും തുടങ്ങുക.')}</Banner>
         )}
-        {step === 'setup' && <SetUp tr={tr} onDone={onSignedIn} onDemo={refresh} />}
+        {step === 'setup' && <SetUp tr={tr} onDone={onSignedIn} onSamples={gate.addSamples} onDemo={refresh} />}
         {step === 'signin' && (
           <SignIn
             tr={tr}
@@ -63,7 +63,7 @@ export function SignInScreen(gate: Gate) {
 
 type Tr = (en: string, ml: string) => string;
 
-function SetUp({ tr, onDone, onDemo }: { tr: Tr; onDone: (a: Account) => void; onDemo: () => void }) {
+function SetUp({ tr, onDone, onSamples, onDemo }: { tr: Tr; onDone: (a: Account) => void; onSamples: () => void; onDemo: () => void }) {
   const [name, setName] = useState('');
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
@@ -78,8 +78,9 @@ function SetUp({ tr, onDone, onDemo }: { tr: Tr; onDone: (a: Account) => void; o
     setBusy(true);
     const result = await accounts!.setUp({ name, username, password }, demo ? DEMO_USERS : []);
     setBusy(false);
-    if (result.ok) onDone(result.account);
-    else setError(result.error);
+    if (!result.ok) return setError(result.error);
+    if (demo) onSamples();
+    onDone(result.account);
   };
 
   const tryDemo = async () => {
@@ -87,8 +88,9 @@ function SetUp({ tr, onDone, onDemo }: { tr: Tr; onDone: (a: Account) => void; o
     setBusy(true);
     const result = await accounts!.setUp(DEMO_ADMIN, DEMO_USERS, true);
     setBusy(false);
-    if (result.ok) onDemo();
-    else setError(result.error);
+    if (!result.ok) return setError(result.error);
+    onSamples();
+    onDemo();
   };
 
   return (
@@ -96,7 +98,7 @@ function SetUp({ tr, onDone, onDemo }: { tr: Tr; onDone: (a: Account) => void; o
     {__DEV__ && (
       <Card style={{ padding: 20, marginBottom: 16 }}>
         <Text v="heading" style={{ fontSize: 18 }}>{tr('Just trying it out?', 'പരീക്ഷിച്ചു നോക്കുകയാണോ?')}</Text>
-        <Text style={{ marginTop: 4, marginBottom: 16 }}>{tr('Adds one account of each type with a simple password. Shown only while developing.', 'ഓരോ തരം അക്കൗണ്ടും ലളിതമായ പാസ്‌വേഡോടെ ചേർക്കും. ഡെവലപ്മെന്റ് സമയത്ത് മാത്രം.')}</Text>
+        <Text style={{ marginTop: 4, marginBottom: 16 }}>{tr('Adds one account of each type with a simple password, and 8 sample families. Shown only while developing.', 'ഓരോ തരം അക്കൗണ്ടും ലളിതമായ പാസ്‌വേഡോടെയും 8 സാമ്പിൾ കുടുംബങ്ങളും ചേർക്കും. ഡെവലപ്മെന്റ് സമയത്ത് മാത്രം.')}</Text>
         <Button label={busy ? tr('Creating accounts', 'അക്കൗണ്ടുകൾ ഉണ്ടാക്കുന്നു') : tr('Use demo accounts', 'ഡെമോ അക്കൗണ്ടുകൾ ഉപയോഗിക്കുക')} disabled={busy} onPress={tryDemo} />
       </Card>
     )}
@@ -112,7 +114,7 @@ function SetUp({ tr, onDone, onDemo }: { tr: Tr; onDone: (a: Account) => void; o
       <Field label={tr('Password again', 'പാസ്‌വേഡ് വീണ്ടും')}>
         <PasswordInput isNew label={tr('Password again', 'പാസ്‌വേഡ് വീണ്ടും')} showLabel={tr('Show second password', 'രണ്ടാമത്തേത് കാണിക്കുക')} value={again} onChange={setAgain} onSubmit={submit} />
       </Field>
-      <Check checked={demo} onChange={setDemo} label={tr('Also add three demo accounts', 'മൂന്ന് ഡെമോ അക്കൗണ്ടുകളും ചേർക്കുക')} />
+      <Check checked={demo} onChange={setDemo} label={tr('Also add three demo accounts and 8 sample families', 'മൂന്ന് ഡെമോ അക്കൗണ്ടുകളും 8 സാമ്പിൾ കുടുംബങ്ങളും ചേർക്കുക')} />
       {demo && <Text v="small" style={{ marginBottom: 12, marginLeft: 32 }}>{tr('sunitha (ASHA worker), biju (Health Inspector) and rajan (citizen). They use the password you chose above. For demonstrations only.', 'sunitha (ആശ), biju (ഹെൽത്ത് ഇൻസ്പെക്ടർ), rajan (പൗരൻ). മുകളിലെ അതേ പാസ്‌വേഡ്. ഡെമോയ്ക്ക് മാത്രം.')}</Text>}
       <Button label={busy ? tr('Creating account', 'അക്കൗണ്ട് ഉണ്ടാക്കുന്നു') : tr('Create account', 'അക്കൗണ്ട് ഉണ്ടാക്കുക')} disabled={busy || !name.trim() || !username || !password || !again} onPress={submit} />
     </Card>

@@ -3,11 +3,11 @@ import { AppState, Platform, View } from 'react-native';
 import { can, Permission, scopeData, Session } from '../engine/permissions';
 import { Account } from '../auth/accounts';
 import { eraseAccounts } from '../auth/service';
-import { eraseData, loadData, saveData } from '../storage/offlineStore';
+import { eraseData, loadData, saveData, savedDataUnreadable } from '../storage/offlineStore';
 import { Language } from '../types/models';
 import { todayISO } from '../utils/dates';
 import { LanguageContext } from '../utils/i18n';
-import { AppData, createInitialData, refreshReminders } from './appData';
+import { AppData, createEmptyData, createInitialData, refreshReminders, removeFamilies } from './appData';
 
 interface Store {
   /** What the signed-in person may see. Screens read this and nothing else. */
@@ -21,7 +21,9 @@ interface Store {
   setLanguage: (lang: Language) => void;
   toggleOnline: () => void;
   advanceDay: (days: number) => void;
-  resetDemo: () => void;
+  /** Replaces everything on the device with the sample families. */
+  loadSamples: () => void;
+  removeFamilies: () => void;
   notify: (message: string) => void;
 }
 
@@ -35,6 +37,8 @@ export function useStore(): Store {
 
 export interface Gate {
   onSignedIn: (account: Account) => void;
+  /** Adds the sample families to a device that has none. */
+  addSamples: () => void;
   lang: Language;
   onLanguage: (l: Language) => void;
   /** Removes every account and every record from this device. */
@@ -72,7 +76,9 @@ export function AppStoreProvider({ children, loading, signedOut, toast }: Provid
   useEffect(() => {
     if (!full) return;
     saveData(full).then((ok) => {
-      if (!ok) notify(full.language === 'ml' ? 'ഈ ഉപകരണത്തിൽ സേവ് ചെയ്യാനായില്ല.' : 'Could not save on this device. Free up some space and try again.');
+      if (ok) return;
+      if (savedDataUnreadable()) return notify(full.language === 'ml' ? 'സേവ് ചെയ്ത വിവരങ്ങൾ തുറക്കാനായില്ല. ആപ്പ് അടച്ച് വീണ്ടും തുറക്കുക.' : 'Your saved records could not be opened. They have not been changed. Close the app and open it again.');
+      notify(full.language === 'ml' ? 'ഈ ഉപകരണത്തിൽ സേവ് ചെയ്യാനായില്ല.' : 'Could not save on this device. Free up some space and try again.');
     });
   }, [full, notify]);
 
@@ -103,9 +109,9 @@ export function AppStoreProvider({ children, loading, signedOut, toast }: Provid
   const session = full?.session ?? null;
   const scoped = useMemo(() => (full && session ? scopeData(full, session) : null), [full, session]);
 
+  const patch = useCallback((change: Partial<AppData>) => setFull((d) => (d ? { ...d, ...change } : d)), []);
   const store = useMemo<Store | null>(() => {
     if (!full || !session || !scoped) return null;
-    const patch = (change: Partial<AppData>) => setFull((d) => (d ? { ...d, ...change } : d));
     return {
       data: scoped,
       session,
@@ -124,10 +130,11 @@ export function AppStoreProvider({ children, loading, signedOut, toast }: Provid
         const clockOffset = Math.max(0, full.clockOffset + days);
         setFull(refreshReminders({ ...full, clockOffset }, todayISO(clockOffset)));
       },
-      resetDemo: () => setFull({ ...createInitialData(), session, language: full.language }),
+      loadSamples: () => setFull({ ...createInitialData(), session, language: full.language }),
+      removeFamilies: () => setFull(removeFamilies(full, today)),
       notify,
     };
-  }, [full, session, scoped, today, notify]);
+  }, [full, session, scoped, today, notify, patch]);
 
   if (!full) return <>{loading}</>;
   return (
@@ -145,15 +152,16 @@ export function AppStoreProvider({ children, loading, signedOut, toast }: Provid
         signedOut({
           onSignedIn: (a) => {
             setTimedOut(false);
-            setFull({ ...full, session: { accountId: a.id, role: a.role, name: a.name, ward: a.ward, householdId: a.householdId } });
+            patch({ session: { accountId: a.id, role: a.role, name: a.name, ward: a.ward, householdId: a.householdId } });
           },
+          addSamples: () => setFull((d) => (d && d.households.length === 0 ? { ...createInitialData(), session: d.session, language: d.language } : d)),
           lang: full.language,
-          onLanguage: (language) => setFull({ ...full, language }),
+          onLanguage: (language) => patch({ language }),
           eraseDevice: async () => {
             await eraseAccounts();
             await eraseData();
             setTimedOut(false);
-            setFull({ ...createInitialData(), language: full.language });
+            setFull({ ...createEmptyData(), language: full.language });
           },
           timedOut,
         })

@@ -182,3 +182,84 @@ test('demo accounts: one of each type, and never added over existing accounts', 
   assert.equal((await real.s.setUp(DEMO_ADMIN, DEMO_USERS, true)).error, 'not_allowed');
   assert.equal(await real.s.isDemo(), false);
 });
+
+/** The same four calls expo-sqlite offers, on a real SQLite database. */
+function sqlite(file = ':memory:') {
+  const { DatabaseSync } = require('node:sqlite');
+  const db = new DatabaseSync(file);
+  return {
+    raw: db,
+    execAsync: async (sql) => db.exec(sql),
+    runAsync: async (sql, params) => db.prepare(sql).run(...params),
+    getAllAsync: async (sql) => db.prepare(sql).all(),
+    withTransactionAsync: async (work) => {
+      db.exec('BEGIN');
+      try { await work(); db.exec('COMMIT'); } catch (e) { db.exec('ROLLBACK'); throw e; }
+    },
+  };
+}
+const plain = (x) => JSON.parse(JSON.stringify(x));
+
+test('SQLite: every record comes back, and only changed rows are written', async () => {
+  const { SqlStore } = require(B + 'storage/sqlStore.js');
+  const { session: _s, ...data } = createInitialData();
+  const fields = Object.keys(data);
+  const db = sqlite();
+  const store = new SqlStore(db, fields);
+  await store.prepare();
+  assert.equal(await store.load(), null);
+  await store.save(data);
+  assert.equal(await store.save(data), 0);
+  const reopen = async () => { const s = new SqlStore(db, fields); await s.prepare(); return s.load(); };
+  assert.deepEqual(await reopen(), plain(data));
+  const count = (sql) => db.raw.prepare(sql).get().n;
+  assert.equal(count('SELECT count(*) n FROM households'), 8);
+  assert.equal(count("SELECT count(*) n FROM members m JOIN households h ON h.id = m.household_id WHERE h.ward = 'Ward 4'"), data.members.filter((m) => data.households.find((h) => h.id === m.householdId).ward === 'Ward 4').length);
+
+  // One edit, one added at the front, one added at the end: three rows.
+  const [a, ...rest] = data.members;
+  let next = { ...data, members: [{ ...a, id: 'front' }, { ...a, name: "O'Brien; DROP TABLE members" }, ...rest, { ...a, id: 'end' }] };
+  assert.equal(await store.save(next), 3);
+  assert.deepEqual(await reopen(), plain(next));
+  // Taking one out and reordering.
+  next = { ...next, members: [...next.members].reverse().slice(1), isOnline: false };
+  await store.save(next);
+  assert.deepEqual(await reopen(), plain(next));
+  next = { ...next, members: [next.members[0], { ...a, id: 'middle' }, ...next.members.slice(1)] };
+  await store.save(next);
+  assert.deepEqual(await reopen(), plain(next));
+  await store.clear();
+  assert.equal(await reopen(), null);
+  assert.equal(count('SELECT count(*) n FROM members'), 0);
+});
+
+test('SQLite: a save that fails halfway leaves the earlier records alone, and can be tried again', async () => {
+  const { SqlStore } = require(B + 'storage/sqlStore.js');
+  const { session: _s, ...data } = createInitialData();
+  const fields = Object.keys(data);
+  const db = sqlite();
+  const store = new SqlStore(db, fields);
+  await store.prepare();
+  await store.save(data);
+  const run = db.runAsync;
+  let left = 3;
+  db.runAsync = async (...x) => { if (left-- === 0) throw new Error('disk full'); return run(...x); };
+  const next = { ...data, households: data.households.map((h) => ({ ...h, ward: 'Ward 9' })) };
+  await assert.rejects(store.save(next));
+  assert.deepEqual(await new SqlStore(db, fields).load(), plain(data));
+  db.runAsync = run;
+  await store.save(next);
+  assert.deepEqual(await new SqlStore(db, fields).load(), plain(next));
+});
+
+test('a new device has schemes but no families; removing families keeps rules and leaves a trace', () => {
+  const { createEmptyData, removeFamilies } = require(B + 'store/appData.js');
+  const empty = createEmptyData();
+  assert.equal(empty.households.length + empty.members.length + empty.applications.length + empty.grievances.length, 0);
+  assert.ok(empty.schemes.length > 0 && empty.rules.length > 0);
+  const data = { ...createInitialData(), rules: createInitialData().rules.slice(1) };
+  const after = removeFamilies(data);
+  assert.equal(after.households.length + after.members.length + after.reminders.length, 0);
+  assert.equal(after.rules, data.rules);
+  assert.match(after.auditLog[0].details, /^8 households/);
+});

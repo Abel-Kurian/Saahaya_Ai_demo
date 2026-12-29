@@ -57,6 +57,14 @@ What you see after signing in depends on your account type. Nobody chooses their
 
 **What this does not do.** Accounts live on one device until there is a server. Household records are not encrypted in a browser, so someone with developer tools on an unlocked computer could read them. Use invented families only, for now.
 
+## Where records are kept
+
+- **Phones:** an SQLite database, `sahaaya.db`, with one table per kind of record (`households`, `members`, `applications`, `reminders` and so on). Only changed rows are written, and a save that fails halfway is undone. Records from before SQLite are moved across the first time the app opens.
+- **Browsers:** the browser's own storage. SQLite there needs extra server settings.
+- **Passwords:** never in that database. See above.
+
+A new device has the scheme list and no families. The 8 sample families are optional: `src/data/seedData.ts` writes them once, and from then on they are ordinary records. The admin can load or remove them in **Settings**. The database itself is not encrypted.
+
 ## What is simulated
 
 
@@ -100,7 +108,8 @@ src/engine/                  Rules, schedules, ranking, assistant, access. No sc
   careSchedule.ts            Vaccine, antenatal and follow-up dates, reminders
   worklist.ts, analytics.ts  Visit plan and ward totals
   permissions.ts             What each role sees and does
-src/data/                    Schemes, rules and demo families
+src/data/                    Starting schemes and rules, and the optional sample families
+src/storage/                 SQLite on phones, browser storage on the web
 src/auth/                    Accounts and password checks
 src/platform/                Camera, printing and other phone features
 src/store/                   Saved data and every action that changes it

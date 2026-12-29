@@ -13,7 +13,7 @@ For a phone, use `npm run tunnel` and scan the code in Expo Go. Run `npm install
 
 **Quickest way in:** on a device with no accounts, press **Use demo accounts**. That adds `admin`, `sunitha`, `biju` and `rajan`, all with the password `demo1234`, and the sign-in screen then lets you tap one to go in. The button appears only while developing (`npm run web`, `npm run tunnel`), not in an exported or released app.
 
-**Or choose your own password:** create the admin account with a name, username and password you will remember. Leave **Also add three demo accounts** ticked. They share the password you choose:
+**Or choose your own password:** create the admin account with a name, username and password you will remember. Leave **Also add three demo accounts and 8 sample families** ticked, or untick it to start with no families. The demo accounts share the password you choose:
 
 | Username | Account |
 | :--- | :--- |
@@ -22,7 +22,7 @@ For a phone, use `npm run tunnel` and scan the code in Expo Go. Run `npm install
 | `biju` | Health Inspector |
 | `rajan` | Citizen |
 
-Before presenting, sign in, open **Settings** and choose **Reset demo data**. Accounts stay. Demo dates are set from today, so something is always due. The app signs out after 15 minutes without use, or if the page is reloaded.
+Before presenting, sign in as the admin, open **Settings** and choose **Load sample families**. This replaces the families on the device. Accounts stay. Demo dates are set from today, so something is always due. The app signs out after 15 minutes without use, or if the page is reloaded.
 
 ## 1. The ASHA worker's day
 

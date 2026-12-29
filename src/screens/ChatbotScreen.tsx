@@ -1,6 +1,6 @@
 import React, { useRef, useState } from 'react';
 import { KeyboardAvoidingView, Linking, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
-import { Button, Chips, Icon, Input, Text } from '../components/ui';
+import { Button, Chips, Empty, Icon, Input, Screen, Text } from '../components/ui';
 import { allCareEvents } from '../engine/careSchedule';
 import { generateChatbotReply } from '../engine/chatbotEngine';
 import { activeRuleFor, evaluateMemberAllSchemes } from '../engine/eligibilityEngine';
@@ -57,6 +57,14 @@ export function ChatbotScreen() {
     setMessages([]);
     setPicking(false);
   };
+
+  if (!household) {
+    return (
+      <Screen narrow>
+        <Empty icon="chatbubbles-outline" title={tr('No family records to answer from', 'ഉത്തരം നൽകാൻ കുടുംബ വിവരങ്ങളില്ല')} note={tr('A household has to be registered first. In an emergency, call 108.', 'ആദ്യം ഒരു കുടുംബത്തെ ചേർക്കണം. അടിയന്തര സാഹചര്യത്തിൽ 108 വിളിക്കുക.')} />
+      </Screen>
+    );
+  }
 
   return (
     <KeyboardAvoidingView style={{ flex: 1, backgroundColor: COLORS.bg }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>

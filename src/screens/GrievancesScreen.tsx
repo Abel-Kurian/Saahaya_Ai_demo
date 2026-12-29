@@ -24,7 +24,7 @@ export function GrievancesScreen() {
       <PageHeader
         title={tr('Grievances', 'പരാതികൾ')}
         subtitle={tr('Oldest first, tracked until closed', 'പഴയത് ആദ്യം, തീർപ്പാകും വരെ')}
-        action={allowed('grievance.create') ? <Button icon="add" label={tr('Raise a grievance', 'പരാതി നൽകുക')} onPress={() => setAdding(true)} /> : undefined}
+        action={allowed('grievance.create') && data.households.length > 0 ? <Button icon="add" label={tr('Raise a grievance', 'പരാതി നൽകുക')} onPress={() => setAdding(true)} /> : undefined}
       />
       <Tabs value={tab} onChange={setTab} options={[{ value: 'open', label: tr('Open', 'തുറന്നത്'), count: open.length }, { value: 'closed', label: tr('Closed', 'തീർപ്പായത്'), count: closed.length }]} />
       {list.length === 0 && <Empty icon="checkmark-done-outline" title={tab === 'open' ? tr('No open grievances', 'തുറന്ന പരാതികളില്ല') : tr('Nothing closed yet', 'ഒന്നും തീർപ്പായിട്ടില്ല')} />}

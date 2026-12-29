@@ -38,7 +38,7 @@ export function HouseholdsScreen({ onOpen }: { onOpen: (householdId: string) => 
       </View>
 
       {canScanCards && <View style={{ marginBottom: 16, alignItems: 'flex-start' }}><Button small kind="secondary" icon="qr-code-outline" label={tr('Scan family card', 'കാർഡ് സ്കാൻ ചെയ്യുക')} onPress={() => setScanning(true)} /></View>}
-      {rows.length === 0 && <Empty icon="search-outline" title={tr('No household found', 'കുടുംബം കണ്ടെത്തിയില്ല')} note={tr('Check the spelling, or register a new household.', 'അക്ഷരത്തെറ്റ് നോക്കുക, അല്ലെങ്കിൽ പുതിയ കുടുംബം ചേർക്കുക.')} />}
+      {rows.length === 0 && <Empty icon="search-outline" title={data.households.length === 0 ? tr('No families yet', 'കുടുംബങ്ങളില്ല') : tr('No household found', 'കുടുംബം കണ്ടെത്തിയില്ല')} note={data.households.length === 0 ? tr('Register the first household to begin.', 'തുടങ്ങാൻ ആദ്യ കുടുംബത്തെ ചേർക്കുക.') : tr('Check the spelling, or register a new household.', 'അക്ഷരത്തെറ്റ് നോക്കുക, അല്ലെങ്കിൽ പുതിയ കുടുംബം ചേർക്കുക.')} />}
       {rows.length > 0 && (
         <Card flush>
           {shown.map((h, i) => {
