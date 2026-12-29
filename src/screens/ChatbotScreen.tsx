@@ -4,11 +4,13 @@ import { Button, Chips, Empty, Icon, Input, Screen, SearchChips, Text } from '..
 import { allCareEvents } from '../engine/careSchedule';
 import { generateChatbotReply, grievanceCategory } from '../engine/chatbotEngine';
 import { activeRuleFor, evaluateMemberAllSchemes } from '../engine/eligibilityEngine';
+import { officialText } from '../engine/officialText';
 import { scopeData } from '../engine/permissions';
 import { addGrievance, newId } from '../store/actions';
 import { useStore } from '../store/AppStore';
 import { COLORS, RADIUS, TOUCH } from '../theme';
 import { ChatMessage } from '../types/models';
+import { formatDate } from '../utils/dates';
 import { useLanguage } from '../utils/i18n';
 
 export function ChatbotScreen() {
@@ -47,7 +49,7 @@ export function ChatbotScreen() {
     if (reply.schemeId) setLastSchemeId(reply.schemeId);
     if (reply.grievanceText && household) run((d, t) => addGrievance(d, t, { householdId: household.id, category: grievanceCategory(reply.grievanceText!), text: reply.grievanceText! }));
     const time = new Date().toTimeString().slice(0, 5);
-    setMessages((m) => [...m, { id: newId('msg'), sender: 'user', text, timestamp: time }, { id: newId('msg'), sender: 'bot', text: reply.text, tag: reply.tag, timestamp: time }]);
+    setMessages((m) => [...m, { id: newId('msg'), sender: 'user', text, timestamp: time }, { id: newId('msg'), sender: 'bot', text: reply.text, tag: reply.tag, timestamp: time, official: reply.schemeId ? officialText(reply.schemeId, text) : undefined }]);
     if (!raw) setInput('');
     setTimeout(() => scroll.current?.scrollToEnd({ animated: true }), 50);
   };
@@ -96,6 +98,14 @@ export function ChatbotScreen() {
             return (
               <View key={m.id} style={m.sender === 'user' ? styles.user : [styles.bot, urgent && styles.urgent]}>
                 <Text selectable color={m.sender === 'user' ? '#FFFFFF' : urgent ? COLORS.danger : undefined}>{m.text}</Text>
+                {m.official && (
+                  <View style={styles.official}>
+                    <Text v="small">{tr(`From the official page, checked ${formatDate(m.official.checked)}`, `ഔദ്യോഗിക പേജിൽ നിന്ന് (${formatDate(m.official.checked, 'ml')})`)}</Text>
+                    {m.official.lines.map((line) => <Text key={line} selectable style={{ fontSize: 14 }}>{`“${line}”`}</Text>)}
+                    <Text v="small">{m.official.publisher}</Text>
+                    <Button small kind="quiet" icon="open-outline" label={tr('Open the official page', 'ഔദ്യോഗിക പേജ് തുറക്കുക')} onPress={() => { Linking.openURL(m.official!.url).catch(() => undefined); }} />
+                  </View>
+                )}
                 {urgent && <View style={{ marginTop: 10 }}><Button kind="danger" icon="call" label={tr(`Call ${line}`, `${line} വിളിക്കുക`)} onPress={() => { Linking.openURL(`tel:${line}`).catch(() => undefined); }} /></View>}
               </View>
             );
@@ -126,10 +136,11 @@ const styles = StyleSheet.create({
   context: { backgroundColor: COLORS.surface, borderBottomWidth: 1, borderBottomColor: COLORS.line, paddingHorizontal: 16, paddingVertical: 12, alignItems: 'center' },
   inner: { width: '100%', maxWidth: 760, gap: 10 },
   chat: { padding: 16, alignItems: 'center' },
-  bot: { alignSelf: 'flex-start', maxWidth: '88%', backgroundColor: COLORS.surface, borderWidth: 1, borderColor: COLORS.line, borderRadius: 14, borderBottomLeftRadius: 4, padding: 14 },
+  bot: { alignSelf: 'flex-start', maxWidth: '88%', backgroundColor: COLORS.surface, borderWidth: 1, borderColor: COLORS.line, borderRadius: RADIUS.md, borderBottomLeftRadius: 4, padding: 14 },
+  official: { marginTop: 10, paddingTop: 10, gap: 6, borderTopWidth: 1, borderTopColor: COLORS.line },
   urgent: { backgroundColor: COLORS.dangerTint, borderColor: COLORS.danger },
-  user: { alignSelf: 'flex-end', maxWidth: '80%', backgroundColor: COLORS.brand, borderRadius: 14, borderBottomRightRadius: 4, paddingHorizontal: 14, paddingVertical: 10 },
+  user: { alignSelf: 'flex-end', maxWidth: '80%', backgroundColor: COLORS.brand, borderRadius: RADIUS.md, borderBottomRightRadius: 4, paddingHorizontal: 14, paddingVertical: 10 },
   composer: { backgroundColor: COLORS.surface, borderTopWidth: 1, borderTopColor: COLORS.line, padding: 12, alignItems: 'center' },
-  prompt: { minHeight: 38, justifyContent: 'center', paddingHorizontal: 14, borderRadius: RADIUS.pill, backgroundColor: COLORS.brandTint },
+  prompt: { minHeight: TOUCH, justifyContent: 'center', paddingHorizontal: 14, borderRadius: RADIUS.pill, backgroundColor: COLORS.brandTint },
   send: { width: TOUCH, height: TOUCH, borderRadius: RADIUS.sm + 2, backgroundColor: COLORS.brand, alignItems: 'center', justifyContent: 'center' },
 });

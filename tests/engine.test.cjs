@@ -396,6 +396,7 @@ test('assistant: everyday questions find the right scheme, in English, Malayalam
   ]) assert.equal(chat(q).schemeId, id, q);
   for (const q of ['hi', 'നമസ്കാരം', 'thank you', 'what schemes can I get', 'enikku enthokke kittum']) assert.equal(chat(q).tag, 'ANSWER', q);
   assert.match(chat('any pension?').text, /Disability Pension/);
+  assert.match(chat('all schemes').text, /19 schemes[^]*Health\n• KASP/);
   assert.match(chat('അമ്മയ്ക്ക് 65 വയസ്സായി പെൻഷൻ കിട്ടുമോ').text, new RegExp(person(start(), 'mem_001')?.name ?? 'Lakshmi'));
   assert.equal(chat('nenju vedana').tag, 'EMERGENCY');
   assert.equal(chat('panikku marunnu').tag, 'REFUSED');
@@ -409,6 +410,26 @@ test('assistant: a follow-up question stays on the same scheme', () => {
     assert.match(chat('how much will I get').text, /2,000/);
     assert.match(chat('ആർക്കൊക്കെ കിട്ടും').text, /സ്ത്രീ/);
     assert.equal(chat('documents for LIFE mission').schemeId, 'life_mission');
+  } finally {
+    delete chat.last;
+  }
+});
+
+test('assistant: official lines are found for the question, and every source is a government page', () => {
+  const { officialText } = require('../.build/engine/officialText');
+  const { OFFICIAL_SOURCES } = require('../.build/data/officialSources');
+  const { SCHEMES_CATALOG } = require('../.build/data/schemesCatalog');
+  assert.match(officialText('ignoaps', 'can I own a car').lines[0], /four-wheeler/);
+  assert.match(officialText('ignoaps', 'വരുമാനം എത്ര വരെ').lines[0], /₹1,00,000/);
+  assert.equal(officialText('aswasakiranam', 'income'), undefined);
+  assert.equal(chat('income limit for old age pension').schemeId, 'ignoaps');
+  for (const s of OFFICIAL_SOURCES) {
+    assert.match(new URL(s.url).hostname, /\.gov\.in$/);
+    for (const id of s.schemeIds) assert.ok(SCHEMES_CATALOG.some((x) => x.id === id), id);
+  }
+  chat.last = 'ignoaps';
+  try {
+    assert.match(chat('what about owning land').text, /official page/);
   } finally {
     delete chat.last;
   }

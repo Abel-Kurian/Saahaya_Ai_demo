@@ -38,7 +38,7 @@ npm run review-sheets  # rebuilds the sheets in docs/review
 - **Rules decide eligibility.** 19 Kerala and central schemes, each with a versioned rule. Every result is eligible, not eligible, or needs more information, with the reason for each condition.
 - **One visit plan.** Late care, missing documents, stuck applications and unanswered questions are grouped by household, most urgent first.
 - **Care schedule.** Vaccines from the national schedule, antenatal visits, chronic-care visits and refills. Family a week before, field officer after 3 days, Health Inspector after 7.
-- **Assistant.** Answers from one household's records in English or Malayalam. It does not decide eligibility or give medical advice, and sends emergencies to 108.
+- **Assistant.** Answers from one household's records in English or Malayalam. Under scheme answers it quotes official pages, with a link (`src/data/officialSources.ts`). It does not decide eligibility or give medical advice, and sends emergencies to 108.
 
 ## Accounts and passwords
 

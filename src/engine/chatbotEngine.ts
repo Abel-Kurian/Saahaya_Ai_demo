@@ -1,3 +1,4 @@
+import { asksOfficial, officialText } from './officialText';
 import {
   Application,
   CareEvent,
@@ -11,6 +12,7 @@ import {
   Scheme,
 } from '../types/models';
 import { formatDate } from '../utils/dates';
+import { CATEGORY_TEXT, pick } from '../utils/i18n';
 import { isOpen } from './careSchedule';
 import { docLabel } from './documents';
 import { describeCondition, findField } from './fields';
@@ -245,7 +247,7 @@ export function generateChatbotReply(queryRaw: string, ctx: ChatbotContext): Cha
   const listed = asksForList(q);
   const status = mentions(q, STATUS);
   const last = ctx.schemes.find((s) => s.id === ctx.lastSchemeId);
-  const scheme = named ?? (asks.length > 0 && !listed && !status ? last : undefined);
+  const scheme = named ?? ((asks.length > 0 || asksOfficial(q)) && !listed && !status ? last : undefined);
 
   /** The result already worked out by the rules, with the reasons. */
   const onRecord = (scheme: Scheme): string | undefined => {
@@ -306,7 +308,12 @@ export function generateChatbotReply(queryRaw: string, ctx: ChatbotContext): Cha
     };
   }
 
-  // 7. One thing about one scheme.
+  // 7. A question the official page answers directly, such as an income or land limit.
+  if (scheme && asks.length === 0 && !status && officialText(scheme.id, q)?.exact) {
+    return { tag: 'ANSWER', schemeId: scheme.id, text: `${ml ? scheme.nameMl : scheme.name}\n${say('The official page says this:', 'ഔദ്യോഗിക പേജിൽ പറയുന്നത്:')}` };
+  }
+
+  // One thing about one scheme.
   if (scheme && asks.length > 0 && !status) {
     const lines: string[] = [];
     if (asks.includes('amount')) lines.push(`${say('Benefit', 'ആനുകൂല്യം')}: ${ml ? scheme.benefitMl : scheme.benefit}`);
@@ -331,7 +338,10 @@ export function generateChatbotReply(queryRaw: string, ctx: ChatbotContext): Cha
 
   // 8. Every scheme the app knows, then the ones on record for this person.
   if (/\b(all( the)?|how many|total) schemes\b/.test(q) || /(എല്ലാ|എത്ര) പദ്ധതി/.test(q)) {
-    return { tag: 'ANSWER', text: `${say(`I know ${ctx.schemes.length} schemes:`, `എനിക്ക് അറിയാവുന്ന ${ctx.schemes.length} പദ്ധതികൾ:`)}\n${ctx.schemes.map((s, i) => `${i + 1}. ${ml ? s.nameMl : s.name}`).join('\n')}` };
+    const groups = Array.from(new Set(ctx.schemes.map((s) => s.category))).map(
+      (c) => `\n${pick(lang, CATEGORY_TEXT[c])}\n${ctx.schemes.filter((s) => s.category === c).map((s) => `• ${ml ? s.nameMl : s.name}`).join('\n')}`
+    );
+    return { tag: 'ANSWER', text: `${say(`I know ${ctx.schemes.length} schemes:`, `എനിക്ക് അറിയാവുന്ന ${ctx.schemes.length} പദ്ധതികൾ:`)}\n${groups.join('\n')}` };
   }
   const wantsList = sms === 'schemes' || (listed && !named && !status);
   const wantsReason = mentions(q, ['why', 'reason', 'reasons', 'eligible', 'not eligible']) || q.includes('കാരണം') || q.includes('എന്തുകൊണ്ട്') || mentions(q, ['enthukondu', 'enthukond', 'karanam']);

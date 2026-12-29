@@ -10,6 +10,7 @@ import { CareScreen } from './src/screens/CareScreen';
 import { ChatbotScreen } from './src/screens/ChatbotScreen';
 import { DashboardScreen } from './src/screens/DashboardScreen';
 import { GrievancesScreen } from './src/screens/GrievancesScreen';
+import { HomeScreen } from './src/screens/HomeScreen';
 import { HouseholdDetail } from './src/screens/HouseholdDetail';
 import { HouseholdsScreen } from './src/screens/HouseholdsScreen';
 import { SchemesScreen } from './src/screens/SchemesScreen';
@@ -21,7 +22,7 @@ import { COLORS, RADIUS, TOUCH } from './src/theme';
 import { UserRole } from './src/types/models';
 import { pick, ROLE_TEXT, useLanguage } from './src/utils/i18n';
 
-export type PageKey = 'today' | 'households' | 'family' | 'applications' | 'care' | 'assistant' | 'overview' | 'schemes' | 'grievances' | 'settings';
+export type PageKey = 'home' | 'today' | 'households' | 'family' | 'applications' | 'care' | 'assistant' | 'overview' | 'schemes' | 'grievances' | 'settings';
 
 interface Page {
   icon: IconName;
@@ -35,9 +36,10 @@ interface Page {
 }
 
 const PAGES: Record<PageKey, Page> = {
+  home: { icon: 'home-outline', activeIcon: 'home', en: 'Home', ml: 'ഹോം', needs: 'household.view' },
   today: { icon: 'today-outline', activeIcon: 'today', en: 'Today', ml: 'ഇന്ന്' },
   households: { icon: 'people-outline', activeIcon: 'people', en: 'Households', ml: 'കുടുംബങ്ങൾ', needs: 'household.view' },
-  family: { icon: 'home-outline', activeIcon: 'home', en: 'My family', ml: 'എന്റെ കുടുംബം', tabEn: 'Family', tabMl: 'കുടുംബം', needs: 'household.view' },
+  family: { icon: 'people-outline', activeIcon: 'people', en: 'My family', ml: 'എന്റെ കുടുംബം', tabEn: 'Family', tabMl: 'കുടുംബം', needs: 'household.view' },
   applications: { icon: 'document-text-outline', activeIcon: 'document-text', en: 'Applications', ml: 'അപേക്ഷകൾ', needs: 'household.view' },
   care: { icon: 'medkit-outline', activeIcon: 'medkit', en: 'Health care', ml: 'ആരോഗ്യ പരിചരണം', tabEn: 'Care', tabMl: 'പരിചരണം', needs: 'care.view' },
   assistant: { icon: 'chatbubbles-outline', activeIcon: 'chatbubbles', en: 'Assistant', ml: 'സഹായി', needs: 'household.view' },
@@ -52,7 +54,7 @@ const NAV: Record<UserRole, { tabs: PageKey[]; more: PageKey[] }> = {
   ASHA: { tabs: ['today', 'households', 'applications', 'care', 'assistant'], more: ['grievances', 'settings'] },
   HI: { tabs: ['care', 'overview', 'settings'], more: [] },
   ADMIN: { tabs: ['overview', 'schemes', 'grievances', 'settings'], more: [] },
-  CITIZEN: { tabs: ['family', 'applications', 'care', 'assistant', 'grievances'], more: ['settings'] },
+  CITIZEN: { tabs: ['home', 'family', 'applications', 'care', 'assistant'], more: ['grievances', 'settings'] },
 };
 
 export default function App() {
@@ -117,6 +119,8 @@ function Shell() {
   const render = () => {
     if (needs && !can(session.role, needs)) return null;
     switch (page) {
+      case 'home':
+        return session.householdId ? <HomeScreen householdId={session.householdId} onOpenMember={openMember} onGo={go} /> : null;
       case 'today':
         return <TodayScreen onOpenHousehold={openMember} onGo={go} />;
       case 'households':
@@ -247,6 +251,7 @@ function TabItem({ page, active, onPress }: { page: Page; active: boolean; onPre
   const color = active ? COLORS.brand : COLORS.muted;
   return (
     <Pressable onPress={onPress} accessibilityRole="tab" accessibilityState={{ selected: active }} style={styles.tabItem}>
+      <View style={[styles.tabMark, active && { backgroundColor: COLORS.accent }]} />
       <Icon name={active ? page.activeIcon : page.icon} size={22} color={color} />
       <Text style={{ fontSize: 11, lineHeight: 15, fontWeight: active ? '700' : '500' }} color={color} numberOfLines={1}>
         {tr(page.tabEn ?? page.en, page.tabMl ?? page.ml)}
@@ -259,15 +264,16 @@ const styles = StyleSheet.create({
   loading: { flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: COLORS.bg },
   safe: { flex: 1, backgroundColor: COLORS.surface },
   sidebar: { width: 236, padding: 16, backgroundColor: COLORS.brandDark },
-  sideItem: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 42, paddingHorizontal: 12, borderRadius: RADIUS.sm + 2 },
+  sideItem: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: TOUCH, paddingHorizontal: 12, borderRadius: RADIUS.sm + 2 },
   profile: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingTop: 12, borderTopWidth: 1, borderTopColor: 'rgba(255,255,255,0.15)' },
   topbar: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 16, minHeight: 56, borderBottomWidth: 1, borderBottomColor: COLORS.line },
   brand: { flexDirection: 'row', alignItems: 'center', gap: 10, flex: 1, flexGrow: 1, minHeight: 34, maxHeight: 40 },
   mark: { width: 32, height: 32, borderRadius: 8, backgroundColor: COLORS.brand, alignItems: 'center', justifyContent: 'center' },
   iconButton: { width: TOUCH, height: TOUCH, alignItems: 'center', justifyContent: 'center' },
-  langButton: { minHeight: 36, justifyContent: 'center', alignItems: 'center', paddingHorizontal: 12, borderRadius: RADIUS.sm + 2, borderWidth: 1, borderColor: COLORS.lineStrong },
+  langButton: { minHeight: TOUCH, justifyContent: 'center', alignItems: 'center', paddingHorizontal: 12, borderRadius: RADIUS.sm + 2, borderWidth: 1, borderColor: COLORS.lineStrong },
   tabbar: { flexDirection: 'row', borderTopWidth: 1, borderTopColor: COLORS.line, backgroundColor: COLORS.surface, paddingTop: 6, paddingBottom: 8 },
   tabItem: { flex: 1, alignItems: 'center', justifyContent: 'center', minHeight: TOUCH, gap: 2 },
+  tabMark: { width: 24, height: 3, borderRadius: RADIUS.pill },
   toastWrap: { position: 'absolute', left: 0, right: 0, bottom: 84, alignItems: 'center', paddingHorizontal: 16 },
   toast: { flexDirection: 'row', alignItems: 'center', gap: 8, maxWidth: 480, paddingHorizontal: 16, paddingVertical: 12, borderRadius: RADIUS.md, backgroundColor: COLORS.ink },
 });

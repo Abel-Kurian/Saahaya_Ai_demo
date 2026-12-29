@@ -329,4 +329,6 @@ export interface ChatMessage {
   text: string;
   tag?: ChatTag;
   timestamp: string;
+  /** Lines from an official page, shown under the answer. */
+  official?: { lines: string[]; publisher: string; url: string; checked: string };
 }

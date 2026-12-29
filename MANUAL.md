@@ -56,14 +56,17 @@ Sign in as `sunitha`. **Today** lists households by urgency. Point out Omana Kut
 3. **Mark as given** on one, check the date and save, then open **Reminders sent** to show its chain closed.
 4. Sign out, then sign in as `biju` to show the same list as the Health Inspector.
 
-## 6. Assistant
+## 6. The family's own view
 
-Sign in as `rajan`, then open **Assistant**:
+Sign in as `rajan`. **Home** shows what to do next, schemes by group and where to get help. Tap **Health** to see who in the family meets the rules.
+
+Then open **Assistant**:
 
 | Type | Expect |
 | :--- | :--- |
 | Explain Widow Pension | Amount, documents, where to apply |
 | What documents? | Stays on widow pension and lists them |
+| Income limit for old age pension | Shows the official line, with a button to the government page. Then ask “what about owning a car” |
 | vidhava pension ethra kittum | Understands Malayalam in English letters. Malayalam script works too |
 | Am I eligible for widow pension? | Won't promise, but shows the result on record and why |
 | Suggest medicine for fever | Declines, points to the health centre |

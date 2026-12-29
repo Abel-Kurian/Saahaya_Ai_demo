@@ -15,7 +15,7 @@ import {
   ViewStyle,
   useWindowDimensions,
 } from 'react-native';
-import { COLORS, FONT, RADIUS, Tone, TONES, TOUCH, WIDE } from '../theme';
+import { COLORS, FONT, RADIUS, SHADOW, Tone, TONES, TOUCH, WIDE } from '../theme';
 import { useLanguage } from '../utils/i18n';
 import { useBottomInset } from './SafeArea';
 
@@ -29,11 +29,11 @@ export function Text({ v = 'body', color, style, ...rest }: TextProps & { v?: Va
 }
 
 const text = StyleSheet.create({
-  title: { fontFamily: FONT, fontSize: 22, lineHeight: 30, fontWeight: '700', color: COLORS.ink },
-  heading: { fontFamily: FONT, fontSize: 16, lineHeight: 24, fontWeight: '700', color: COLORS.ink },
-  strong: { fontFamily: FONT, fontSize: 15, lineHeight: 22, fontWeight: '600', color: COLORS.ink },
-  body: { fontFamily: FONT, fontSize: 15, lineHeight: 22, color: COLORS.text },
-  small: { fontFamily: FONT, fontSize: 13, lineHeight: 19, color: COLORS.muted },
+  title: { fontFamily: FONT, fontSize: 24, lineHeight: 32, fontWeight: '700', color: COLORS.ink },
+  heading: { fontFamily: FONT, fontSize: 18, lineHeight: 26, fontWeight: '700', color: COLORS.ink },
+  strong: { fontFamily: FONT, fontSize: 16, lineHeight: 24, fontWeight: '600', color: COLORS.ink },
+  body: { fontFamily: FONT, fontSize: 16, lineHeight: 24, color: COLORS.text },
+  small: { fontFamily: FONT, fontSize: 14, lineHeight: 20, color: COLORS.muted },
   number: { fontFamily: FONT, fontSize: 26, lineHeight: 34, fontWeight: '700', color: COLORS.ink, fontVariant: ['tabular-nums'] },
 });
 
@@ -148,7 +148,7 @@ export function Button({ label, onPress, kind = 'primary', icon, disabled, small
         kind === 'danger' && { backgroundColor: COLORS.danger },
         kind === 'secondary' && { backgroundColor: COLORS.surface, borderColor: COLORS.lineStrong },
         grow && { flex: 1 },
-        pressed && { opacity: 0.8 },
+        pressed && { opacity: 0.85, transform: [{ scale: 0.98 }] },
         disabled && { opacity: 0.45 },
       ]}
     >
@@ -272,7 +272,7 @@ export function Input({ username, value, onChange, label, placeholder, keyboard,
         onChangeText={onChange}
         accessibilityLabel={label}
         placeholder={placeholder}
-        placeholderTextColor="#83908D"
+        placeholderTextColor={COLORS.muted}
         keyboardType={keyboard}
         maxLength={maxLength}
         multiline={multiline}
@@ -379,7 +379,7 @@ export function Sheet({ visible, title, onClose, children, footer }: { visible: 
   return (
     <Modal visible={visible} transparent animationType={wide ? 'fade' : 'slide'} onRequestClose={onClose}>
       <View style={[ui.scrim, wide && { justifyContent: 'center', padding: 32 }]}>
-        <View style={[ui.sheet, wide ? { borderRadius: 14, maxHeight: '90%' } : { borderTopLeftRadius: 16, borderTopRightRadius: 16, maxHeight: '94%', paddingBottom: bottom }]} accessibilityViewIsModal>
+        <View style={[ui.sheet, wide ? { borderRadius: 14, maxHeight: '90%' } : { borderTopLeftRadius: 24, borderTopRightRadius: 24, maxHeight: '94%', paddingBottom: bottom }]} accessibilityViewIsModal>
           <View style={ui.sheetHead}>
             <Text v="heading" style={{ flex: 1, fontSize: 18 }} accessibilityRole="header">{title}</Text>
             <Pressable onPress={onClose} accessibilityRole="button" accessibilityLabel={tr('Close', 'അടയ്ക്കുക')} style={ui.back}>
@@ -401,18 +401,18 @@ export const ui = StyleSheet.create({
   pageHeader: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 12, marginBottom: 20 },
   pageTitle: { flexGrow: 1, flexShrink: 1, flexBasis: 200 },
   back: { width: TOUCH, height: TOUCH, alignItems: 'center', justifyContent: 'center', marginLeft: -10 },
-  card: { backgroundColor: COLORS.surface, borderRadius: RADIUS.md, borderWidth: 1, borderColor: COLORS.line, padding: 16, marginBottom: 12 },
+  card: { backgroundColor: COLORS.surface, borderRadius: RADIUS.md, borderWidth: 1, borderColor: COLORS.line, padding: 16, marginBottom: 12, ...SHADOW },
   sectionHead: { flexDirection: 'row', alignItems: 'flex-end', gap: 12, marginBottom: 10 },
   button: {
     minHeight: TOUCH, paddingHorizontal: 16, borderRadius: RADIUS.sm + 2, borderWidth: 1, borderColor: 'transparent',
     flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8,
   },
-  buttonSmall: { minHeight: 38, paddingHorizontal: 12 },
+  buttonSmall: { minHeight: TOUCH, paddingHorizontal: 12 },
   badge: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 8, paddingVertical: 2, borderRadius: RADIUS.sm },
   badgeText: { fontSize: 12, lineHeight: 18, fontWeight: '600' },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   chip: {
-    flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 40, paddingHorizontal: 14, borderRadius: RADIUS.pill,
+    flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: TOUCH, paddingHorizontal: 14, borderRadius: RADIUS.pill,
     borderWidth: 1, borderColor: COLORS.lineStrong, backgroundColor: COLORS.surface,
   },
   tabs: { flexGrow: 0, borderBottomWidth: 1, borderBottomColor: COLORS.line, marginBottom: 16 },
@@ -422,12 +422,12 @@ export const ui = StyleSheet.create({
     flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: TOUCH, paddingHorizontal: 12, borderRadius: RADIUS.sm + 2,
     borderWidth: 1, borderColor: COLORS.lineStrong, backgroundColor: COLORS.surface,
   },
-  inputText: { flex: 1, minWidth: 0, fontFamily: FONT, fontSize: 15, color: COLORS.ink, paddingVertical: 10 },
+  inputText: { flex: 1, minWidth: 0, fontFamily: FONT, fontSize: 16, color: COLORS.ink, paddingVertical: 10 },
   check: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: TOUCH },
   banner: { flexDirection: 'row', gap: 10, padding: 14, borderRadius: RADIUS.md, marginBottom: 12 },
   stats: {
     flexDirection: 'row', flexWrap: 'wrap', backgroundColor: COLORS.surface, borderRadius: RADIUS.md, borderWidth: 1, borderColor: COLORS.line,
-    marginBottom: 24, paddingVertical: 6,
+    marginBottom: 24, paddingVertical: 6, ...SHADOW,
   },
   stat: { flexGrow: 1, flexBasis: 140, paddingHorizontal: 16, paddingVertical: 10 },
   avatar: { borderRadius: RADIUS.pill, backgroundColor: COLORS.brandTint, alignItems: 'center', justifyContent: 'center' },

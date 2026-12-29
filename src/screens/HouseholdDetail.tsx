@@ -17,7 +17,7 @@ import { COLORS } from '../theme';
 import { EligibilityResult, Household, Member } from '../types/models';
 import { ageInMonths, ageInYears, formatDate } from '../utils/dates';
 import { canPrint, cardText, openSms, printCard, shareCard } from '../utils/benefitCard';
-import { useLanguage } from '../utils/i18n';
+import { CATEGORY_TEXT, pick, useLanguage } from '../utils/i18n';
 import { cardCode } from '../utils/qr';
 
 interface Props {
@@ -28,7 +28,7 @@ interface Props {
 }
 
 export function HouseholdDetail({ householdId, initialMemberId, onBack, onOpenApplications }: Props) {
-  const { data, today, allowed, run } = useStore();
+  const { data, today, session, allowed, run } = useStore();
   const { lang, tr } = useLanguage();
   const household = data.households.find((h) => h.id === householdId);
   const people = useMemo(() => data.members.filter((m) => m.householdId === householdId), [data.members, householdId]);
@@ -56,7 +56,7 @@ export function HouseholdDetail({ householdId, initialMemberId, onBack, onOpenAp
   const pensions = ready.filter((r) => r.scheme.isSocialPension);
   const due = allCareEvents(data, today).filter((e) => e.householdId === household.id && isOpen(e));
 
-  const rows = (list: EligibilityResult[]) => (
+  const card = (list: EligibilityResult[]) => (
     <Card flush>
       {list.map((r, i) => (
         <SchemeRow
@@ -71,6 +71,14 @@ export function HouseholdDetail({ householdId, initialMemberId, onBack, onOpenAp
       ))}
     </Card>
   );
+  // Families see schemes under group headings. The group holding the best match comes first.
+  const rows = (list: EligibilityResult[]) =>
+    session.role !== 'CITIZEN' ? card(list) : Array.from(new Set(list.map((r) => r.scheme.category))).map((c) => (
+      <View key={c} style={{ marginBottom: 16 }}>
+        <Text v="strong" style={{ marginBottom: 6 }} color={COLORS.brand}>{pick(lang, CATEGORY_TEXT[c])}</Text>
+        {card(list.filter((r) => r.scheme.category === c))}
+      </View>
+    ));
 
   return (
     <Screen>

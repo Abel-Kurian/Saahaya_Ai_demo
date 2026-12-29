@@ -6,7 +6,7 @@ import { useStore } from '../store/AppStore';
 import { COLORS } from '../theme';
 import { useLanguage } from '../utils/i18n';
 
-const SERIES = { paid: '#0F5C54', applied: '#6FB0A6', eligible: '#D6E3E0' };
+const SERIES = { paid: COLORS.brand, applied: '#6FB0A6', eligible: '#D6E3E0' };
 
 export function DashboardScreen() {
   const { data, today } = useStore();
