@@ -24,6 +24,8 @@ export const DOC = {
   land: 'Land tax receipt',
   bonafide: 'Student bonafide certificate',
   parentAadhaar: 'Parent’s Aadhaar card',
+  projectReport: 'Approved project report',
+  noLandHelp: 'Certificate of no earlier land help',
 } as const;
 
 const DOC_ML: Record<string, string> = {
@@ -49,6 +51,8 @@ const DOC_ML: Record<string, string> = {
   [DOC.land]: 'ഭൂനികുതി രസീത്',
   [DOC.bonafide]: 'ബോണഫൈഡ് സർട്ടിഫിക്കറ്റ്',
   [DOC.parentAadhaar]: 'രക്ഷിതാവിന്റെ ആധാർ കാർഡ്',
+  [DOC.projectReport]: 'അംഗീകരിച്ച പ്രോജക്ട് റിപ്പോർട്ട്',
+  [DOC.noLandHelp]: 'മുമ്പ് ഭൂമി സഹായം ലഭിച്ചിട്ടില്ലെന്ന സാക്ഷ്യപത്രം',
 };
 
 /** Requirements that more than one document can satisfy. */

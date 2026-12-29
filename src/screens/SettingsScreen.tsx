@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
-import { Button, Card, Chips, Icon, IconName, PageHeader, Row, Screen, Section, Sheet, Text } from '../components/ui';
+import { Button, Card, Chips, Fold, Icon, IconName, PageHeader, Row, Screen, Section, Sheet, Text } from '../components/ui';
 import { AccountList } from '../components/AccountSheets';
 import { NewPassword } from './SignInScreen';
 import { getHybridModelMetadata, ModelMetrics } from '../engine/mlRanker';
@@ -48,9 +48,11 @@ export function SettingsScreen({ links, onGo }: Props) {
         <Chips options={[{ value: 'en', label: 'English' }, { value: 'ml', label: 'മലയാളം' }]} value={data.language} onChange={setLanguage} />
       </Section>
 
+      <Card flush>
       {writes && (
-        <Section title={tr('Working offline (demo)', 'ഓഫ്‌ലൈൻ (ഡെമോ)')} note={tr('Records are saved on this device. Sending them to a server is only simulated for now.', 'വിവരങ്ങൾ ഈ ഉപകരണത്തിൽ സേവ് ചെയ്യുന്നു. സെർവറിലേക്ക് അയയ്ക്കുന്നത് ഇപ്പോൾ ഡെമോ മാത്രമാണ്.')}>
-          <Card>
+        <Fold first title={tr('Working offline (demo)', 'ഓഫ്‌ലൈൻ (ഡെമോ)')} note={data.isOnline ? tr('Online', 'ഓൺലൈൻ') : tr('Offline', 'ഓഫ്‌ലൈൻ')}>
+          <View style={styles.inside}>
+            <Text v="small" style={{ marginBottom: 10 }}>{tr('Records are saved on this device. Sending them to a server is only simulated for now.', 'വിവരങ്ങൾ ഈ ഉപകരണത്തിൽ സേവ് ചെയ്യുന്നു. സെർവറിലേക്ക് അയയ്ക്കുന്നത് ഇപ്പോൾ ഡെമോ മാത്രമാണ്.')}</Text>
             <Row wrap style={{ justifyContent: 'space-between' }}>
               <View style={{ flexShrink: 1 }}>
                 <Text v="strong">{data.isOnline ? tr('Online', 'ഓൺലൈൻ') : tr('Offline', 'ഓഫ്‌ലൈൻ')}</Text>
@@ -62,32 +64,29 @@ export function SettingsScreen({ links, onGo }: Props) {
               </Row>
             </Row>
             {data.outbox.slice(0, 5).map((o) => <Text key={o.id} v="small" style={{ marginTop: 6 }}>{o.summary}</Text>)}
-          </Card>
-        </Section>
+          </View>
+        </Fold>
       )}
 
       {allowed('audit.view') && <ModelCard />}
 
       {allowed('audit.view') && (
-        <Section title={tr('Audit log', 'മാറ്റങ്ങളുടെ രേഖ')} note={tr('Every change, newest first', 'എല്ലാ മാറ്റങ്ങളും, പുതിയത് ആദ്യം')}>
-          <Card flush>
+        <Fold title={tr('Audit log', 'മാറ്റങ്ങളുടെ രേഖ')} note={tr('Every change, newest first', 'എല്ലാ മാറ്റങ്ങളും, പുതിയത് ആദ്യം')}>
             {data.auditLog.length === 0 && <Text v="small" style={{ padding: 16 }}>{tr('No changes yet.', 'മാറ്റങ്ങളില്ല.')}</Text>}
             {data.auditLog.slice(0, 15).map((a, i) => (
-              <View key={a.id} style={[{ padding: 14 }, i > 0 && styles.line]}>
+              <View key={a.id} style={[{ paddingHorizontal: 16, paddingVertical: 12 }, i > 0 && styles.line]}>
                 <Text v="strong" style={{ fontSize: 14 }}>{a.action}</Text>
                 <Text style={{ fontSize: 14 }}>{a.details}</Text>
                 <Text v="small">{a.actorName ?? pick(lang, ROLE_TEXT[a.actorRole])}, {new Date(a.timestamp).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })}</Text>
               </View>
             ))}
-          </Card>
-        </Section>
+        </Fold>
       )}
 
-      <Section title={tr('Demonstration', 'ഡെമോ')}>
-        <Card>
+      <Fold first={!writes && !allowed('audit.view')} title={tr('Demonstration', 'ഡെമോ')} note={`${tr('Demo date', 'ഡെമോ തീയതി')}: ${formatDate(today, lang)}`}>
+        <View style={styles.inside}>
           <Row wrap style={{ justifyContent: 'space-between' }}>
             <View style={{ flexShrink: 1 }}>
-              <Text v="strong">{tr('Demo date', 'ഡെമോ തീയതി')}: {formatDate(today, lang)}</Text>
               <Text v="small">{tr('Move forward to see reminders and escalation happen.', 'ഓർമ്മപ്പെടുത്തലുകൾ കാണാൻ മുന്നോട്ട് നീക്കുക.')}</Text>
             </View>
             <Row wrap>
@@ -96,17 +95,18 @@ export function SettingsScreen({ links, onGo }: Props) {
               {data.clockOffset > 0 && <Button small kind="quiet" label={tr('Back to today', 'ഇന്നത്തേക്ക്')} onPress={() => advanceDay(-data.clockOffset)} />}
             </Row>
           </Row>
-        </Card>
-      </Section>
+        </View>
+      </Fold>
 
       {session.role === 'ADMIN' && (
-        <Section title={tr('Records on this device', 'ഈ ഉപകരണത്തിലെ വിവരങ്ങൾ')} note={`${tr(`${data.households.length} families and ${data.members.length} people`, `${data.households.length} കുടുംബങ്ങൾ, ${data.members.length} പേർ`)}. ${usesSqlite() ? tr('Kept in an SQLite database on this phone.', 'ഈ ഫോണിലെ SQLite ഡാറ്റാബേസിൽ.') : tr('Kept in this device’s app storage.', 'ഈ ഉപകരണത്തിന്റെ സ്റ്റോറേജിൽ.')}`}>
-          <Row wrap>
+        <Fold title={tr('Records on this device', 'ഈ ഉപകരണത്തിലെ വിവരങ്ങൾ')} note={`${tr(`${data.households.length} families and ${data.members.length} people`, `${data.households.length} കുടുംബങ്ങൾ, ${data.members.length} പേർ`)}. ${usesSqlite() ? tr('Kept in an SQLite database on this phone.', 'ഈ ഫോണിലെ SQLite ഡാറ്റാബേസിൽ.') : tr('Kept in this device’s app storage.', 'ഈ ഉപകരണത്തിന്റെ സ്റ്റോറേജിൽ.')}`}>
+          <Row wrap style={styles.inside}>
             <Button kind="secondary" icon="refresh" label={tr('Load sample families', 'സാമ്പിൾ കുടുംബങ്ങൾ ചേർക്കുക')} onPress={() => setConfirm('samples')} />
             {data.households.length > 0 && <Button kind="secondary" icon="trash-outline" label={tr('Remove all families', 'എല്ലാ കുടുംബങ്ങളും നീക്കുക')} onPress={() => setConfirm('remove')} />}
           </Row>
-        </Section>
+        </Fold>
       )}
+      </Card>
 
       <Sheet visible={changing} onClose={() => setChanging(false)} title={tr('Change password', 'പാസ്‌വേഡ് മാറ്റുക')}>
         <NewPassword tr={tr} accountId={session.accountId ?? ''} onDone={() => { setChanging(false); notify(tr('Password changed', 'പാസ്‌വേഡ് മാറ്റി')); }} />
@@ -145,7 +145,6 @@ export function SettingsScreen({ links, onGo }: Props) {
 /** What the ranking model can and cannot claim. */
 function ModelCard() {
   const { tr } = useLanguage();
-  const [open, setOpen] = useState(false);
   const m = getHybridModelMetadata();
   const w = m.ensembleWeights;
   const rows: [string, ModelMetrics, boolean?][] = [
@@ -158,11 +157,10 @@ function ModelCard() {
   ];
   const cell = { flex: 1, textAlign: 'right' as const, fontSize: 14, fontVariant: ['tabular-nums' as const] };
   return (
-    <Section title={tr('Scheme ranking model', 'പദ്ധതി ക്രമീകരണ മോഡൽ')}
+    <Fold first title={tr('Scheme ranking model', 'പദ്ധതി ക്രമീകരണ മോഡൽ')}
       note={tr('Orders schemes that already passed the rules.', 'ചട്ടം പാലിച്ച പദ്ധതികളെ ക്രമീകരിക്കുന്നു.')}
-      action={<Button small kind="quiet" label={open ? tr('Hide', 'മറയ്ക്കുക') : tr('Test results', 'പരിശോധനാ ഫലം')} onPress={() => setOpen(!open)} />}
     >
-      {open && <Card>
+      <View style={styles.inside}>
         <Text v="strong">{m.modelName}</Text>
         <Text style={{ marginBottom: 12 }}>
           {tr('Trained and tested on invented families, so these figures show that the method works, not how it will do in a real ward. Retrain on consented pilot data before relying on it.', 'സാങ്കൽപ്പിക കുടുംബങ്ങളിലാണ് പരിശീലനവും പരിശോധനയും. രീതി പ്രവർത്തിക്കുന്നു എന്ന് മാത്രമേ ഈ കണക്കുകൾ കാണിക്കൂ; യഥാർത്ഥ വാർഡിലെ ഫലമല്ല.')}
@@ -182,12 +180,13 @@ function ModelCard() {
         <Text v="small" style={{ marginTop: 10 }}>
           Gain in top 3 quality over the rules order: {m.ensembleVsRules.ndcg3Gain.toFixed(3)} (95% interval {m.ensembleVsRules.low.toFixed(3)} to {m.ensembleVsRules.high.toFixed(3)}). Weights chosen on a separate tuning group: boosting {w.gb}, neural network {w.nn}, forest {w.rf}. Caste is not an input to the model.
         </Text>
-      </Card>}
-    </Section>
+      </View>
+    </Fold>
   );
 }
 
 const styles = StyleSheet.create({
+  inside: { paddingHorizontal: 16, paddingBottom: 16 },
   line: { borderTopWidth: 1, borderTopColor: COLORS.line },
   link: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 52, paddingHorizontal: 16 },
 });

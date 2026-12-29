@@ -1,0 +1,483 @@
+{
+ "about": "Questions the assistant has not been given as examples. Do not copy any of these into src/data/chatExamples.ts, or the score stops meaning anything.",
+ "schemes": [
+  [
+   "widdow penshun details",
+   "widow_pension"
+  ],
+  [
+   "my mother lost her husband last year, what help is there",
+   "widow_pension"
+  ],
+  [
+   "amma vidhavayanu enthenkilum sahayam undo",
+   "widow_pension"
+  ],
+  [
+   "grandfather is 72 and has no income",
+   "ignoaps"
+  ],
+  [
+   "muthachanu pension kittan enthu cheyyanam",
+   "ignoaps"
+  ],
+  [
+   "money for aged parents every month",
+   "ignoaps"
+  ],
+  [
+   "my dad worked in paddy fields all his life and is now 63",
+   "agri_pension"
+  ],
+  [
+   "paadathu pani eduthirunna achanu pension",
+   "agri_pension"
+  ],
+  [
+   "doctor van that visits old people in town",
+   "vayomithram"
+  ],
+  [
+   "aunt never married and is 54",
+   "unmarried_women_pension"
+  ],
+  [
+   "kalyanam kazhikkatha sthreekalkku pension",
+   "unmarried_women_pension"
+  ],
+  [
+   "1000 rupees for housewives",
+   "sthree_suraksha"
+  ],
+  [
+   "veettammamarkku 1000 roopa",
+   "sthree_suraksha"
+  ],
+  [
+   "my brother lost his leg",
+   "disability_pension"
+  ],
+  [
+   "son is mentally challenged, any monthly help",
+   "disability_pension"
+  ],
+  [
+   "kaazhcha illatha aalkku sahayam",
+   "disability_pension"
+  ],
+  [
+   "I look after my paralysed mother at home full time",
+   "aswasakiranam"
+  ],
+  [
+   "kidappilaya achane nokkunna aalkku sahayam",
+   "aswasakiranam"
+  ],
+  [
+   "surgery is too expensive for us",
+   "kasp_pmjay"
+  ],
+  [
+   "operation nadathan paisa illa",
+   "kasp_pmjay"
+  ],
+  [
+   "free treatment card 5 lakh",
+   "kasp_pmjay"
+  ],
+  [
+   "insurance for grandma who is 75",
+   "ayushman_vay_vandana"
+  ],
+  [
+   "wife is expecting our first baby",
+   "pmmvy"
+  ],
+  [
+   "bharya garbhiniyanu paisa kittumo",
+   "pmmvy"
+  ],
+  [
+   "cash for giving birth in government hospital",
+   "jsy"
+  ],
+  [
+   "baby injections free or not",
+   "uip"
+  ],
+  [
+   "kunjinu kuthivep free aano",
+   "uip"
+  ],
+  [
+   "we live in a rented shed and want our own home",
+   "life_mission"
+  ],
+  [
+   "swanthamayi veedilla",
+   "life_mission"
+  ],
+  [
+   "we still cook with firewood",
+   "pm_ujjwala"
+  ],
+  [
+   "virakaduppu maatti gas venam",
+   "pm_ujjwala"
+  ],
+  [
+   "6000 rupees for people with farm land",
+   "pm_kisan"
+  ],
+  [
+   "krishi bhoomi ullavarkku varsham 6000",
+   "pm_kisan"
+  ],
+  [
+   "I sell vegetables on the street, will I have a pension later",
+   "pm_sym"
+  ],
+  [
+   "fees for my son's degree course, we are SC",
+   "egrantz"
+  ],
+  [
+   "skolarship for plus two",
+   "egrantz"
+  ],
+  [
+   "makante college fees adakkan sahayam",
+   "egrantz"
+  ],
+  [
+   "put money aside for baby girl's marriage",
+   "sukanya_samriddhi"
+  ],
+  [
+   "മകളുടെ ഭാവിക്ക് നിക്ഷേപം",
+   "sukanya_samriddhi"
+  ],
+  [
+   "ഭർത്താവ് മരിച്ചുപോയി എന്ത് ചെയ്യും",
+   "widow_pension"
+  ],
+  [
+   "ഓപ്പറേഷന് പണമില്ല",
+   "kasp_pmjay"
+  ],
+  [
+   "വീടില്ലാത്തവർക്ക് എന്തുണ്ട്",
+   "life_mission"
+  ],
+  [
+   "കാഴ്ചയില്ലാത്തവർക്ക് പെൻഷൻ",
+   "disability_pension"
+  ],
+  [
+   "പാടത്ത് പണിയെടുക്കുന്നവർക്ക് പെൻഷൻ",
+   "agri_pension"
+  ]
+ ],
+ "doubts": [
+  [
+   "can I get two pensions together",
+   "two_pensions"
+  ],
+  [
+   "I don't have an income certificate, now what",
+   "no_document"
+  ],
+  [
+   "my certificate expired",
+   "no_document"
+  ],
+  [
+   "how many days will it take to get the money",
+   "how_long"
+  ],
+  [
+   "do I have to pay anyone to apply",
+   "fee"
+  ],
+  [
+   "agent is asking 500 rupees",
+   "fee"
+  ],
+  [
+   "what is akshaya",
+   "akshaya"
+  ],
+  [
+   "what is the meaning of BPL",
+   "ration_card"
+  ],
+  [
+   "my application got rejected what should I do",
+   "rejected"
+  ],
+  [
+   "who decides if I get it",
+   "who_decides"
+  ],
+  [
+   "my age is entered wrong in the app",
+   "wrong_details"
+  ],
+  [
+   "apekshikkan paisa kodukkano",
+   "fee"
+  ]
+ ],
+ "neither": [
+  "who won the match yesterday",
+  "tell me a joke",
+  "what is the weather tomorrow",
+  "best mobile phone under 10000",
+  "asdf qwer zxcv",
+  "how to cook sambar",
+  "is my neighbour getting pension",
+  "movie timings in kochi"
+ ],
+ "unseen": {
+  "schemes": [
+   [
+    "my grandpa turned 66 and nobody supports him",
+    "ignoaps"
+   ],
+   [
+    "prayam aaya amma, varumanam illa",
+    "ignoaps"
+   ],
+   [
+    "she worked as a labourer on other peoples farms and is 61",
+    "agri_pension"
+   ],
+   [
+    "is there a free clinic for seniors in our municipality",
+    "vayomithram"
+   ],
+   [
+    "my neighbour lady said there is money for widowed women",
+    "widow_pension"
+   ],
+   [
+    "husbend died no income",
+    "widow_pension"
+   ],
+   [
+    "bharthavu illa, marichu, sahayam veno",
+    "widow_pension"
+   ],
+   [
+    "unmaried woman 53 years pension",
+    "unmarried_women_pension"
+   ],
+   [
+    "I am a housewife with no job, is there monthly money",
+    "sthree_suraksha"
+   ],
+   [
+    "my child is deaf and cannot speak",
+    "disability_pension"
+   ],
+   [
+    "wheelchair user support",
+    "disability_pension"
+   ],
+   [
+    "looking after my bedridden husband, can I get something",
+    "aswasakiranam"
+   ],
+   [
+    "how will we pay for the heart operation",
+    "kasp_pmjay"
+   ],
+   [
+    "ashupathriyil bill adakkan vazhi illa",
+    "kasp_pmjay"
+   ],
+   [
+    "health cover for my 80 year old grandmother",
+    "ayushman_vay_vandana"
+   ],
+   [
+    "I am pregnent with my first child",
+    "pmmvy"
+   ],
+   [
+    "money given for having the baby at a government hospital",
+    "jsy"
+   ],
+   [
+    "do we have to pay for the baby's vaccination",
+    "uip"
+   ],
+   [
+    "our house is a hut and we have no land",
+    "life_mission"
+   ],
+   [
+    "veedu paniyan paisa illa",
+    "life_mission"
+   ],
+   [
+    "want lpg because smoke from firewood hurts",
+    "pm_ujjwala"
+   ],
+   [
+    "I have one acre of paddy land, any support",
+    "pm_kisan"
+   ],
+   [
+    "coolie worker wants pension when old",
+    "pm_sym"
+   ],
+   [
+    "daughter joined degree college, cannot pay fees",
+    "egrantz"
+   ],
+   [
+    "account for my 4 year old daughter to save money",
+    "sukanya_samriddhi"
+   ],
+   [
+    "ഭാര്യ ഗർഭിണിയാണ് സഹായം കിട്ടുമോ",
+    "pmmvy"
+   ],
+   [
+    "അച്ഛന് 68 വയസ്സ്, വരുമാനമില്ല",
+    "ignoaps"
+   ],
+   [
+    "മകൾക്ക് കോളേജ് ഫീസ് അടയ്ക്കാൻ പണമില്ല",
+    "egrantz"
+   ],
+   [
+    "we are a scheduled caste family with 4 cents but only a hut on it",
+    "kr_narayanan_housing"
+   ],
+   [
+    "narayanan veedu padhathi",
+    "kr_narayanan_housing"
+   ],
+   [
+    "need cash to buy a small plot, we own nothing",
+    "sc_land_purchase"
+   ],
+   [
+    "veedinte melkoora pottiyirikkunnu nannakkanam",
+    "sc_house_repair"
+   ],
+   [
+    "ceiling is falling down, any help to mend the house",
+    "sc_house_repair"
+   ],
+   [
+    "how will I pay for my girl's wedding",
+    "sc_marriage"
+   ],
+   [
+    "മകളുടെ കല്യാണത്തിന് സർക്കാർ സഹായം",
+    "sc_marriage"
+   ],
+   [
+    "my son has no quiet place to do his homework",
+    "sc_study_room"
+   ],
+   [
+    "I would like to open a bakery",
+    "sc_self_employment"
+   ],
+   [
+    "swanthamayi oru kada thudanganam",
+    "sc_self_employment"
+   ],
+   [
+    "കൃഷി ചെയ്യാൻ ഭൂമി വാങ്ങാൻ പണം",
+    "sc_farm_land"
+   ],
+   [
+    "the 20 rupee insurance at the bank",
+    "pmsby"
+   ],
+   [
+    "accident insurance",
+    "pmsby"
+   ],
+   [
+    "what happens to my family if I die, any insurance",
+    "pmjjby"
+   ],
+   [
+    "the 436 one",
+    "pmjjby"
+   ],
+   [
+    "atal penshan",
+    "atal_pension"
+   ]
+  ],
+  "doubts": [
+   [
+    "amma already gets one pension, can she take another",
+    "two_pensions"
+   ],
+   [
+    "I lost my income certificate",
+    "no_document"
+   ],
+   [
+    "how many weeks until I get the pension",
+    "how_long"
+   ],
+   [
+    "the agent wants money from me",
+    "fee"
+   ],
+   [
+    "where can I find akshaya",
+    "akshaya"
+   ],
+   [
+    "what is a yellow ration card",
+    "ration_card"
+   ],
+   [
+    "they rejected me, what now",
+    "rejected"
+   ],
+   [
+    "who approves this",
+    "who_decides"
+   ],
+   [
+    "my name is spelled wrong here",
+    "wrong_details"
+   ],
+   [
+    "how can I apply",
+    "how_apply"
+   ],
+   [
+    "mustering cheyyano",
+    "mustering"
+   ],
+   [
+    "പണം കിട്ടാൻ എത്ര ദിവസം",
+    "how_long"
+   ]
+  ],
+  "neither": [
+   "who is the chief minister",
+   "how do I repair my bike",
+   "what time does the bus leave",
+   "sing me a song",
+   "is it going to rain",
+   "ipl final winner",
+   "how much does my neighbour's family earn",
+   "best biriyani near me",
+   "മഴ എപ്പോൾ പെയ്യും",
+   "football match time"
+  ]
+ }
+}

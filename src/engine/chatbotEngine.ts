@@ -1,4 +1,6 @@
+import { DOUBTS, SCHEME_ABOUT } from '../data/chatAnswers';
 import { asksOfficial, officialText } from './officialText';
+import { understand } from './understand';
 import {
   Application,
   CareEvent,
@@ -51,6 +53,10 @@ export interface ChatbotResponse {
   grievanceText?: string;
   /** The scheme this reply is about. */
   schemeId?: string;
+  /** The common doubt this reply answers. */
+  doubtId?: string;
+  /** Scheme names to offer as buttons when the question was unclear. */
+  suggest?: string[];
 }
 
 const SELF_HARM = ['suicide', 'suicidal', 'kill myself', 'end my life', 'want to die', 'self harm', 'ആത്മഹത്യ', 'മരിക്കണം', 'ജീവനൊടുക്ക', 'athmahathya', 'aathmahathya', 'marikkanam', 'chavanam'];
@@ -81,7 +87,7 @@ const DECISION = [
 /** Words too common in scheme names to identify one. */
 const GENERIC = new Set([
   'pension', 'yojana', 'scheme', 'mission', 'health', 'insurance', 'programme', 'women', 'workers', 'housing', 'national', 'post',
-  'matric', 'scholarships', 'for', 'and', 'life', 'old', 'age', 'universal', 'പെൻഷൻ', 'പദ്ധതി', 'യോജന', 'മിഷൻ', 'വയസ്സ്', 'കഴിഞ്ഞ',
+  'matric', 'scholarships', 'house', 'land', 'farm', 'families', 'grant', 'assistance', 'purchase', 'room', 'study', 'marriage', 'bima', 'ഭൂമി', 'ധനസഹായം', 'സഹായം', 'കുടുംബങ്ങൾക്ക്', 'വാങ്ങാൻ', 'ഭവന', 'for', 'and', 'life', 'old', 'age', 'universal', 'പെൻഷൻ', 'പദ്ധതി', 'യോജന', 'മിഷൻ', 'വയസ്സ്', 'കഴിഞ്ഞ',
 ]);
 
 /** Everyday names people use for schemes. */
@@ -102,6 +108,10 @@ const ALIASES: Record<string, string[]> = {
   pm_kisan: ['farmer', 'farmers', 'kisan', 'കർഷക', 'കൃഷി', 'karshakan', 'karshakar', 'krishi'],
   pm_sym: ['daily wage', 'unorganised worker', 'unorganised workers', 'കൂലിപ്പണി', 'koolippani'],
   egrantz: ['scholarship', 'e-grantz', 'egrantz', 'student', 'students', 'study', 'studies', 'college', 'college fees', 'സ്കോളർഷിപ്പ്', 'പഠന', 'padikkan', 'padanam'],
+  sc_marriage: ['marriage assistance', 'വിവാഹ ധനസഹായം'],
+  sc_house_repair: ['house repair', 'repair my house', 'house renovation', 'നന്നാക്കാ'],
+  sc_study_room: ['study room', 'padanamuri', 'പഠനമുറി'],
+  sc_self_employment: ['self employment', 'self-employment', 'സ്വയം തൊഴിൽ'],
   sukanya_samriddhi: ['girl child', 'save for my daughter', 'savings for daughter', 'daughter', 'പെൺകുട്ടി', 'സുകന്യ', 'penkutti'],
 };
 
@@ -118,6 +128,12 @@ const COMPLAIN = ['complain', 'to complain', 'make a complaint', 'file a complai
 const GREETING = /^(hi+|hello+|hey+|good (morning|afternoon|evening)|namaste|namaskaram|നമസ്കാരം|നമസ്തേ|ഹലോ|ഹായ്)( there| sir| madam| bro)?[\s!.,]*$/;
 const THANKS = /^(ok(ay)? )?(thank you|thanks|thank u|nanni|നന്ദി)( very much| so much| bro)?[\s!.,]*$/;
 const ABOUT = ['what can you do', 'who are you', 'what do you do', 'how can you help', 'what can i ask', 'can you help me', 'help me', 'doubt', 'doubts', 'a question', 'are you a robot', 'are you human', 'സംശയ', 'samshayam', 'samsayam', 'നിങ്ങൾ ആരാണ്', 'എന്ത് ചെയ്യാൻ കഴിയും', 'എന്ത് ചോദിക്കാം', 'സഹായിക്കാമോ', 'sahayikkamo', 'nee aara', 'ningal aaranu'];
+/** Money words. They tell “free treatment card” from “what treatment do I need”. */
+const COST = ['free', 'card', 'insurance', 'cost', 'charge', 'pay', 'expense', 'expensive', 'bill', 'money', 'lakh', 'sowjanyam', 'paisa', 'panam', 'chelavu', 'സൗജന്യ', 'പണ', 'പൈസ', 'ചെലവ', 'കാർഡ്', 'ഇൻഷുറൻസ്'];
+/** Taken out before looking for symptoms and drug names. */
+const CARE_WORDS = /\b(treatment|medicines?|chikitsa|marunnu)\b|ചികിത്സ|മരുന്ന്/g;
+const HEALTH_COVER = ['kasp_pmjay', 'ayushman_vay_vandana', 'vayomithram'];
+const NEIGHBOUR = /\b(is|are|does|do|did|has|have) (my |our |the )?neighbou?rs?\b|\bneighbou?r.?s\b|അയൽ|\bayal/;
 const asksForList = (q: string) =>
   /\b(what|which|any|list|show)\b.*\b(schemes?|benefits|help|pensions?)\b/.test(q) || /\b(my|our) schemes\b/.test(q) ||
   /(ഏതൊക്കെ|എന്തൊക്കെ|ഏതെല്ലാം|എന്തെല്ലാം|ഏത്|എന്ത്).*(പദ്ധതി|ആനുകൂല്യ|സഹായ|പെൻഷൻ)/.test(q) ||
@@ -181,7 +197,8 @@ export function generateChatbotReply(queryRaw: string, ctx: ChatbotContext): Cha
       ),
     };
   }
-  if (mentions(q, EMERGENCY)) {
+  // “Accident insurance” is a scheme, not an accident.
+  if (mentions(q.replace(/\baccident(al)? (insurance|cover|policy)\b/g, 'insurance'), EMERGENCY)) {
     return {
       tag: 'EMERGENCY',
       text: say(
@@ -223,7 +240,12 @@ export function generateChatbotReply(queryRaw: string, ctx: ChatbotContext): Cha
       };
     }
   }
-  if (mentions(q, MEDICAL_ADVICE)) {
+  const guesses = understand(q);
+  const [top, second] = guesses;
+  const clear = !!top && top.score - (second?.score ?? 0) >= 0.1;
+  const healthCover = clear && top.score >= 0.5 && HEALTH_COVER.includes(top.topic) && mentions(q, COST) && !mentions(q.replace(CARE_WORDS, ''), MEDICAL_ADVICE);
+  // “Pani” is fever, but “pani cheyyuka” and “pani edukkuka” are to work.
+  if (mentions(q.replace(/\bpani (?=chey|edu)/g, ''), MEDICAL_ADVICE) && !healthCover) {
     return {
       tag: 'REFUSED',
       text: say(
@@ -242,11 +264,22 @@ export function generateChatbotReply(queryRaw: string, ctx: ChatbotContext): Cha
   if (THANKS.test(q)) return { tag: 'ANSWER', text: say('You’re welcome. Ask me anything else about the schemes.', 'സന്തോഷം. പദ്ധതികളെക്കുറിച്ച് ഇനിയും ചോദിക്കാം.') };
   if (mentions(q, ABOUT)) return { tag: 'ANSWER', text: offer };
 
-  const named = matchScheme(q, ctx.schemes);
+  if (NEIGHBOUR.test(q)) return handoff('I can only talk about this family. I can’t share anything about another household.', 'ഈ കുടുംബത്തെക്കുറിച്ച് മാത്രമേ എനിക്ക് പറയാനാകൂ. മറ്റൊരു കുടുംബത്തിന്റെ വിവരങ്ങൾ പങ്കുവയ്ക്കാനാവില്ല.');
+
+  // What the question is about: a full scheme name first, then what the examples taught, then keywords.
+  const schemeOf = (id?: string) => ctx.schemes.find((s) => s.id === id);
+  const full = ctx.schemes.find((s) => q.includes(s.name.toLowerCase()) || q.includes(s.nameMl));
+  const keyword = matchScheme(q, ctx.schemes);
+  const learned = top && top.score >= 0.35 ? schemeOf(top.topic) : undefined;
+  // A short follow-up such as “what about owning land” is about the scheme just discussed.
+  const last = schemeOf(ctx.lastSchemeId);
+  const followsOn = !!last && !keyword && q.split(' ').length <= 6 && !!officialText(last.id, q)?.exact;
+  const named = followsOn ? undefined : full ?? (clear && top.score >= 0.5 ? learned : undefined) ?? keyword ?? learned;
+  /** They described a situation and never named the scheme. */
+  const described = !!named && named !== keyword;
   const asks = (Object.keys(ASKS) as (keyof typeof ASKS)[]).filter((k) => mentions(q, ASKS[k]));
   const listed = asksForList(q);
   const status = mentions(q, STATUS);
-  const last = ctx.schemes.find((s) => s.id === ctx.lastSchemeId);
   const scheme = named ?? ((asks.length > 0 || asksOfficial(q)) && !listed && !status ? last : undefined);
 
   /** The result already worked out by the rules, with the reasons. */
@@ -272,11 +305,18 @@ export function generateChatbotReply(queryRaw: string, ctx: ChatbotContext): Cha
     return `${say(`On record, ${member.name} does not meet these rules for ${title}:`, `രേഖ പ്രകാരം ${member.name} – ${title} – ഈ ചട്ടങ്ങൾ പാലിക്കുന്നില്ല:`)}\n${lines('fail').join('\n')}`;
   };
 
+  // Common doubts. How to apply and missing papers are answered better by the scheme itself, when one is named.
+  const doubt = clear && top.score >= 0.4 ? DOUBTS[top.topic] : undefined;
+  const aboutScheme = ['how_apply', 'no_document'].includes(top?.topic ?? '') && !!(keyword ?? (asks.length > 0 ? last : undefined));
+  // “Has my money come?” is about their application. “When will it come?” is a doubt.
+  const wantsStatus = status && ['how_long', 'who_decides'].includes(top?.topic ?? '') && !/\b(how|when|who|why|ethra|eppol|aaranu)\b|എത്ര|എപ്പോ|ആര/.test(q);
+  if (doubt && !aboutScheme && !wantsStatus) return { tag: 'ANSWER', doubtId: top.topic, text: pick(lang, doubt) };
 
   // 5. Never a decision or a promise, but give the result already on record.
   if (mentions(q, DECISION) && !listed && !(scheme && mentions(q, ['how much', 'എത്ര', 'ethra']))) {
     const record = scheme && onRecord(scheme);
-    if (record) return { tag: 'REFUSED', schemeId: scheme.id, text: `${say('I can’t promise a benefit. The panchayat decides.', 'ആനുകൂല്യം ഉറപ്പുനൽകാൻ എനിക്ക് കഴിയില്ല. തീരുമാനിക്കുന്നത് പഞ്ചായത്താണ്.')} ${record}` };
+    const someoneElse = ctx.householdMembers.length > 1 ? `\n${say('Asking for someone else? Tap their name at the top, then ask again.', 'മറ്റൊരാൾക്ക് വേണ്ടിയാണോ? മുകളിൽ അവരുടെ പേര് തൊട്ട് വീണ്ടും ചോദിക്കുക.')}` : '';
+    if (record) return { tag: 'REFUSED', schemeId: scheme.id, text: `${say('I can’t promise a benefit. The panchayat decides.', 'ആനുകൂല്യം ഉറപ്പുനൽകാൻ എനിക്ക് കഴിയില്ല. തീരുമാനിക്കുന്നത് പഞ്ചായത്താണ്.')} ${record}${someoneElse}` };
     return {
       tag: 'REFUSED',
       text: say(
@@ -288,7 +328,8 @@ export function generateChatbotReply(queryRaw: string, ctx: ChatbotContext): Cha
 
   // 6. Vaccine and check-up dates. "VACCINE" on its own is the SMS keyword.
   const sms = q.match(/^(?:sms\s*:?\s*)?(vaccine|schemes)$/)?.[1];
-  if (sms === 'vaccine' || mentions(q, ['vaccine', 'vaccines', 'vaccination', 'immunization', 'immunisation', 'injection', 'injections', 'dose', 'checkup', 'check-up', 'vaksin', 'kuthivep', 'kuthiveppu', 'വാക്സിൻ', 'കുത്തിവയ്', 'കുത്തിവെ'])) {
+  const aboutVaccines = named?.id === 'uip' && (full === named || mentions(q, COST));
+  if (sms === 'vaccine' || !aboutVaccines && mentions(q, ['vaccine', 'vaccines', 'vaccination', 'immunization', 'immunisation', 'injection', 'injections', 'dose', 'checkup', 'check-up', 'vaksin', 'kuthivep', 'kuthiveppu', 'വാക്സിൻ', 'കുത്തിവയ്', 'കുത്തിവെ'])) {
     const upcoming = ctx.events
       .filter((e) => (e.kind === 'vaccine' || e.kind === 'anc') && (isOpen(e) || (e.status === 'Scheduled' && !e.waitingFor)))
       .sort((a, b) => (a.dueDate < b.dueDate ? -1 : 1))
@@ -309,7 +350,7 @@ export function generateChatbotReply(queryRaw: string, ctx: ChatbotContext): Cha
   }
 
   // 7. A question the official page answers directly, such as an income or land limit.
-  if (scheme && asks.length === 0 && !status && officialText(scheme.id, q)?.exact) {
+  if (scheme && !described && asks.length === 0 && !status && officialText(scheme.id, q)?.exact && (scheme !== named || /\?|\b(what|how|can|should|if|limit|rules?)\b|എത്ര|പരിധി|ആകാമോ|ഉണ്ടെങ്കിൽ/.test(q))) {
     return { tag: 'ANSWER', schemeId: scheme.id, text: `${ml ? scheme.nameMl : scheme.name}\n${say('The official page says this:', 'ഔദ്യോഗിക പേജിൽ പറയുന്നത്:')}` };
   }
 
@@ -383,12 +424,15 @@ export function generateChatbotReply(queryRaw: string, ctx: ChatbotContext): Cha
   // 10. What a scheme is, straight from the catalogue.
   if (scheme) {
     const docs = (ctx.docsByScheme[scheme.id] ?? []).map((d) => docLabel(d, lang)).join(', ');
+    const about = SCHEME_ABOUT[scheme.id];
     const note = ml ? scheme.statusNoteMl : scheme.statusNote;
     return {
       tag: 'ANSWER',
       schemeId: scheme.id,
       text: [
+        described && say('This scheme may fit what you describe:', 'നിങ്ങൾ പറഞ്ഞതിന് ഈ പദ്ധതി ചേർന്നേക്കാം:'),
         ml ? scheme.nameMl : scheme.name,
+        about && `${pick(lang, about)}\n`,
         `${say('Benefit', 'ആനുകൂല്യം')}: ${ml ? scheme.benefitMl : scheme.benefit}`,
         docs && `${say('Documents', 'രേഖകൾ')}: ${docs}`,
         `${say('Where to apply', 'അപേക്ഷിക്കേണ്ട സ്ഥലം')}: ${scheme.whereToApply}`,
@@ -397,6 +441,13 @@ export function generateChatbotReply(queryRaw: string, ctx: ChatbotContext): Cha
         .filter(Boolean)
         .join('\n'),
     };
+  }
+
+  // Close, but not close enough to answer. Offer the nearest schemes instead of guessing.
+  const near = top?.topic === 'none' ? [] : guesses.filter((g) => g.score >= 0.2).slice(0, 2).flatMap((g) => schemeOf(g.topic) ?? []);
+  if (near.length > 0) {
+    const names = near.map((s) => (ml ? s.nameMl : s.name));
+    return { ...handoff(`I’m not sure I understood. Did you mean one of these?\n${names.map((n) => `• ${n}`).join('\n')}`, `എനിക്ക് ശരിക്ക് മനസ്സിലായില്ല. ഇതാണോ ഉദ്ദേശിച്ചത്?\n${names.map((n) => `• ${n}`).join('\n')}`), suggest: names };
   }
 
   if (asks.length > 0) return handoff('Which scheme do you mean? For example: “documents for widow pension”.', 'ഏത് പദ്ധതിയെക്കുറിച്ചാണ്? ഉദാഹരണം: “വിധവാ പെൻഷന് എന്തൊക്കെ രേഖകൾ വേണം?”');

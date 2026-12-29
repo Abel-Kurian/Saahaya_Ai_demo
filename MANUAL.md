@@ -22,18 +22,18 @@ For a phone, use `npm run tunnel` and scan the code in Expo Go. Run `npm install
 | `biju` | Health Inspector |
 | `rajan` | Citizen |
 
-Before presenting, sign in as the admin, open **Settings** and choose **Load sample families**. This replaces the families on the device. Accounts stay. Demo dates are set from today, so something is always due. The app signs out after 15 minutes without use, or if the page is reloaded.
+Before presenting, sign in as the admin, open **Settings**, tap **Records on this device** and choose **Load sample families**. This replaces the families on the device. Accounts stay. Demo dates are set from today, so something is always due. The app signs out after 15 minutes without use, or if the page is reloaded.
 
 **Opening:** on the sign-in page, **See how it works** plays three slides that explain the app. They also open by themselves on a new device.
 
 ## 1. The field officer's day
 
-Sign in as `sunitha`. **Today** lists households by urgency. Point out Omana Kuttan: a late visit, a refill, schemes and an open question, all in one visit.
+Sign in as `sunitha`. **Today** opens with the family to visit first. Point out Omana Kuttan: a late visit, a refill, schemes and an open question, all in one visit. The other families are below; tap one to see its tasks.
 
 ## 2. Register a household offline
 
-1. **Settings**, then **Go offline**.
-2. **Households**, then **Register household**. Press Continue on the empty form to show the checks.
+1. **Settings**, open **Working offline**, then **Go offline**.
+2. **Households**, then **Register**. Press Continue on the empty form to show the checks.
 3. Fill the three steps. Leave some answers as **Not asked**.
 4. The new household opens with the questions still to ask. Answer them and watch schemes appear.
 5. Back in **Settings**, go online and choose **Simulate sync**. Say that this part is simulated.
@@ -47,16 +47,16 @@ Sign in as `sunitha`. **Today** lists households by urgency. Point out Omana Kut
 
 ## 4. Applications and certificates
 
-1. **Applications**: LIFE Mission has been stuck for 75 days and needs documents.
+1. **Applications**: tap LIFE Mission. It has been stuck for 75 days and needs documents.
 2. **Read a certificate**, choose Rajan K. and the income certificate sample. The app warns that the name does not match.
 3. Change to Lakshmi Amma, tick the confirmation and save. The expired income certificate clears.
 
 ## 5. Reminders and escalation
 
 1. **Care** shows Meera's nine-month vaccines, five days late.
-2. In **Settings**, press **Next day** twice, then go back to **Care**. At seven days they turn red and reach the Health Inspector.
-3. **Mark as given** on one, check the date and save, then open **Reminders sent** to show its chain closed.
-4. Sign out, then sign in as `biju` to show the same list as the Health Inspector.
+2. In **Settings**, open **Demonstration** and press **Next day** twice, then go back to **Care**. At seven days they turn red and reach the Health Inspector.
+3. Tap one, choose **Mark as given**, check the date and save, then open **Reminders** to show its chain closed.
+4. Sign out, then sign in as `biju` to show the late ones, counted by ward, as the Health Inspector sees them.
 
 ## 6. The family's own view
 
@@ -69,6 +69,8 @@ Then open **Assistant**:
 | Explain Widow Pension | Amount, documents, where to apply |
 | What documents? | Stays on widow pension and lists them |
 | Income limit for old age pension | Shows the official line, with a button to the government page. Then ask “what about owning a car” |
+| my grandfather is 72 and has no income | Finds the old age pension without its name |
+| Can I get two pensions? | Answers the doubt |
 | vidhava pension ethra kittum | Understands Malayalam in English letters. Malayalam script works too |
 | Am I eligible for widow pension? | Won't promise, but shows the result on record and why |
 | Suggest medicine for fever | Declines, points to the health centre |
@@ -77,11 +79,11 @@ Then open **Assistant**:
 
 ## 7. Panchayat: change a rule
 
-1. Sign in as the admin. **Overview** shows scheme gaps with no names.
-2. **Schemes & rules**, old age pension. Change age 60 to 50. The panel shows who gains and who loses before anything is saved.
+1. Sign in as the admin. **Overview** shows what needs attention and scheme gaps, with no names.
+2. **Schemes & rules**, open **Elderly**, then the old age pension. Change age 60 to 50. The panel shows who gains and who loses before anything is saved.
 3. **Publish**. Every household is re-checked.
 4. Sign in as `sunitha`. If someone in Ward 4 became eligible, **Today** shows their name.
-5. **Settings** as admin shows the audit log. **Test results** opens the ranking model's figures. Afterwards press **Back to today** if you moved the date.
+5. **Settings** as admin shows the audit log and the ranking model's figures. Tap each to open it. Afterwards press **Back to today** if you moved the date.
 
 ## 8. Accounts
 

@@ -1,8 +1,9 @@
 import React, { useMemo, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
-import { Badge, Banner, Button, Card, Chips, Empty, Field, Icon, Input, PageHeader, Row, Screen, Section, Sheet, Tabs, Text, useShowMore } from '../components/ui';
+import { Badge, Banner, Button, Card, Chips, Empty, Field, Fold, Hero, HeroRow, Icon, Input, PageHeader, Row, Screen, Section, Sheet, Tabs, Text, useShowMore } from '../components/ui';
 import { readDate } from '../components/MemberFields';
 import { allCareEvents, ancEvents, IMMUNIZATION_SCHEDULE, isOpen, pregnancyWeek, vaccineEvents } from '../engine/careSchedule';
+import { groupBy } from '../engine/worklist';
 import { completeCare, recordBirth, recordReading, undoCare } from '../store/actions';
 import { useStore } from '../store/AppStore';
 import { COLORS, Tone } from '../theme';
@@ -30,23 +31,28 @@ export function CareScreen({ memberId, onOpenHousehold }: { memberId?: string; o
   const person = data.members.find((m) => m.id === only);
   const list = person ? open.filter((e) => e.memberId === person.id) : onlyEscalated ? open.filter((e) => e.level === 3) : open;
 
+  const late = open.filter((e) => e.level === 3);
   const { shown, more } = useShowMore(list);
 
   return (
-    <Screen>
+    <Screen narrow>
       <PageHeader
         title={forInspector ? tr('Late care', 'വൈകിയ പരിചരണം') : tr('Health care', 'ആരോഗ്യ പരിചരണം')}
-        subtitle={tr('Reminder a week before, field officer after 3 days, Health Inspector after 7', 'ഒരാഴ്ച മുമ്പ് ഓർമ്മപ്പെടുത്തൽ, 3 ദിവസം വൈകിയാൽ ഫീൽഡ് ഓഫീസർ, 7 ദിവസം വൈകിയാൽ ഹെൽത്ത് ഇൻസ്പെക്ടർ')}
       />
+      {forInspector && (
+        <Hero label={tr('A week or more late', 'ഒരാഴ്ചയിലേറെ വൈകിയവ')} title={late.length === 0 ? tr('All clear', 'ഒന്നുമില്ല') : tr(`${late.length} to follow up`, `${late.length} എണ്ണം ശ്രദ്ധിക്കണം`)}>
+          {late.length > 0 && <View style={{ marginTop: 12 }}>{Array.from(groupBy(late, (e) => data.households.find((h) => h.id === e.householdId)?.ward ?? '')).sort(([a], [b]) => a.localeCompare(b)).map(([ward, list]) => <HeroRow key={ward} icon="location-outline" text={ward} end={String(list.length)} />)}</View>}
+        </Hero>
+      )}
       <Tabs<Tab>
         value={tab}
         onChange={setTab}
         options={[
-          { value: 'due', label: tr('Due and late', 'സമയമായവ'), count: open.length },
-          { value: 'children', label: tr('Children', 'കുട്ടികൾ'), count: children.length },
-          { value: 'mothers', label: tr('Pregnancy', 'ഗർഭകാലം'), count: mothers.length },
-          { value: 'chronic', label: tr('Long-term care', 'ദീർഘകാല പരിചരണം'), count: data.chronicFollowUps.length },
-          { value: 'messages', label: tr('Reminders sent', 'അയച്ച ഓർമ്മപ്പെടുത്തലുകൾ') },
+          { value: 'due', label: tr('Due', 'സമയമായവ'), count: open.length },
+          { value: 'children', label: tr('Children', 'കുട്ടികൾ') },
+          { value: 'mothers', label: tr('Pregnancy', 'ഗർഭകാലം') },
+          { value: 'chronic', label: tr('Long-term', 'ദീർഘകാലം') },
+          { value: 'messages', label: tr('Reminders', 'ഓർമ്മപ്പെടുത്തൽ') },
         ]}
       />
 
@@ -110,21 +116,21 @@ function EventRow({ event, first, onOpen }: { event: CareEvent; first: boolean; 
     refill: tr('Refill collected', 'മരുന്ന് വാങ്ങി'),
     renewal: tr('Mark as renewed', 'പുതുക്കി'),
   }[event.kind];
+  const lateText = late > 0 ? tr(`${late} ${late === 1 ? 'day' : 'days'} late`, `${late} ദിവസം വൈകി`) : formatDate(event.dueDate, lang).replace(/ \d{4}$/, '');
   return (
-    <View style={[styles.event, !first && styles.line]}>
-      <Pressable style={{ flexGrow: 1, flexShrink: 1, flexBasis: 220 }} disabled={!onOpen} onPress={() => onOpen?.(event.householdId, event.memberId)}>
-        <Text v="strong">{title}</Text>
-        <Text v="small" style={{ fontSize: 14 }}>
-          {member?.name}, {household?.ward}. {late > 0 ? tr(`Was due ${formatDate(event.dueDate)}`, `${formatDate(event.dueDate, 'ml')} ആയിരുന്നു`) : tr(`Due ${formatDate(event.dueDate)}`, formatDate(event.dueDate, 'ml'))}
-        </Text>
-      </Pressable>
-      <Badge tone={STATUS_TONE[event.status]} label={late > 0 ? tr(`${late} ${late === 1 ? 'day' : 'days'} late`, `${late} ദിവസം വൈകി`) : pick(lang, CARE_TEXT[event.status])} />
-      {allowed('care.update') && (
-        <Button small kind="secondary" label={done} onPress={() => (event.kind === 'visit' ? setReading(true) : event.kind === 'vaccine' ? setGiving(true) : run((d, t) => completeCare(d, t, event), tr(`${event.title} recorded for ${member?.name}`, `${member?.name} – ${event.titleMl} രേഖപ്പെടുത്തി`)))} />
-      )}
+    <Fold first={first} title={title} note={`${member?.name}${household ? `, ${household.ward}` : ''}`} badge={<Badge tone={STATUS_TONE[event.status]} label={lateText} />}>
+      <View style={styles.event}>
+        <Text v="small">{late > 0 ? tr(`Was due ${formatDate(event.dueDate)}`, `${formatDate(event.dueDate, 'ml')} ആയിരുന്നു`) : tr(`Due ${formatDate(event.dueDate)}`, formatDate(event.dueDate, 'ml'))}</Text>
+        <Row wrap>
+          {allowed('care.update') && (
+            <Button small label={done} onPress={() => (event.kind === 'visit' ? setReading(true) : event.kind === 'vaccine' ? setGiving(true) : run((d, t) => completeCare(d, t, event), tr(`${event.title} recorded for ${member?.name}`, `${member?.name} – ${event.titleMl} രേഖപ്പെടുത്തി`)))} />
+          )}
+          {onOpen && <Button small kind="quiet" label={tr(`Open ${member?.name}`, `${member?.name} – തുറക്കുക`)} onPress={() => onOpen(event.householdId, event.memberId)} />}
+        </Row>
+      </View>
       {reading && member && <ReadingSheet member={member} onClose={() => setReading(false)} />}
       {giving && member && <GivenSheet event={event} member={member} onClose={() => setGiving(false)} />}
-    </View>
+    </Fold>
   );
 }
 
@@ -330,7 +336,7 @@ function Messages() {
   const [count, setCount] = useState(20);
   if (data.reminders.length === 0) return <Empty icon="mail-outline" title={tr('No reminders yet', 'ഓർമ്മപ്പെടുത്തലുകളില്ല')} />;
   return (
-    <Section title={tr('Reminders', 'ഓർമ്മപ്പെടുത്തലുകൾ')} note={tr('Demonstration: messages are written here but not sent to any phone.', 'ഡെമോ: സന്ദേശങ്ങൾ യഥാർത്ഥത്തിൽ അയയ്ക്കുന്നില്ല.')}>
+    <Section title={tr('Reminders', 'ഓർമ്മപ്പെടുത്തലുകൾ')} note={tr('Reminder a week before, field officer after 3 days, Health Inspector after 7. Demonstration: nothing is sent to any phone.', 'ഒരാഴ്ച മുമ്പ് ഓർമ്മപ്പെടുത്തൽ, 3 ദിവസം വൈകിയാൽ ഫീൽഡ് ഓഫീസർ, 7 ദിവസം വൈകിയാൽ ഹെൽത്ത് ഇൻസ്പെക്ടർ. ഡെമോ: സന്ദേശങ്ങൾ യഥാർത്ഥത്തിൽ അയയ്ക്കുന്നില്ല.')}>
       <Card flush>
         {data.reminders.slice(0, count).map((r, i) => (
           <View key={r.id} style={[{ padding: 14 }, i > 0 && styles.line]}>
@@ -349,6 +355,6 @@ function Messages() {
 
 const styles = StyleSheet.create({
   line: { borderTopWidth: 1, borderTopColor: COLORS.line },
-  event: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 10, paddingHorizontal: 16, paddingVertical: 12 },
+  event: { gap: 10, paddingHorizontal: 16, paddingBottom: 16 },
   cardHead: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 16 },
 });

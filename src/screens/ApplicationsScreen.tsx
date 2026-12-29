@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
-import { Image, Pressable, StyleSheet, View } from 'react-native';
-import { Badge, Banner, Button, Card, Check, Chips, Empty, Field, Icon, Input, PageHeader, Row, Screen, SearchChips, Sheet, Tabs, Text, useWide } from '../components/ui';
+import { Image, StyleSheet, View } from 'react-native';
+import { Badge, Banner, Button, Card, Check, Chips, Empty, Field, Fold, Icon, Input, PageHeader, Row, Screen, SearchChips, Sheet, Tabs, Text, useWide } from '../components/ui';
 import { certificateSamples } from '../data/seedData';
 import { certificateWarnings, parseCertificate } from '../engine/certificateParser';
 import { docLabel } from '../engine/documents';
@@ -37,11 +37,10 @@ export function ApplicationsScreen({ memberId, onOpenHousehold }: { memberId?: s
   };
 
   return (
-    <Screen>
+    <Screen narrow>
       <PageHeader
         title={tr('Applications', 'അപേക്ഷകൾ')}
-        subtitle={tr('From recommendation to money received', 'ശുപാർശ മുതൽ തുക ലഭിക്കും വരെ')}
-        action={editable && data.members.length > 0 ? <Button kind="secondary" icon="scan-outline" label={tr('Read a certificate', 'സർട്ടിഫിക്കറ്റ് വായിക്കുക')} onPress={() => setScanFor(only ?? '')} /> : undefined}
+        action={editable && data.members.length > 0 ? <Button small kind="secondary" icon="scan-outline" label={tr('Read a certificate', 'സർട്ടിഫിക്കറ്റ്')} onPress={() => setScanFor(only ?? '')} /> : undefined}
       />
       {person && (
         <Row style={{ marginBottom: 14 }}>
@@ -59,15 +58,15 @@ export function ApplicationsScreen({ memberId, onOpenHousehold }: { memberId?: s
         ]}
       />
       {groups[filter].length === 0 && <Empty icon="document-text-outline" title={tr('No applications here', 'ഇവിടെ അപേക്ഷകളില്ല')} note={editable ? tr('Start one from a household’s scheme list.', 'കുടുംബത്തിന്റെ പദ്ധതി പട്ടികയിൽ നിന്ന് തുടങ്ങുക.') : undefined} />}
-      {groups[filter].map((a) => (
-        <ApplicationCard key={a.id} app={a} editable={editable} onOpen={() => onOpenHousehold(a.householdId, a.memberId)} onScan={() => setScanFor(a.memberId)} />
-      ))}
+      {groups[filter].length > 0 && <Card flush>{groups[filter].map((a, i) => (
+        <ApplicationRow key={a.id} first={i === 0} startOpen={groups[filter].length === 1} app={a} editable={editable} onOpen={() => onOpenHousehold(a.householdId, a.memberId)} onScan={() => setScanFor(a.memberId)} />
+      ))}</Card>}
       {scanFor !== null && <ScanSheet memberId={scanFor} onClose={() => setScanFor(null)} />}
     </Screen>
   );
 }
 
-function ApplicationCard({ app, editable, onOpen, onScan }: { app: Application; editable: boolean; onOpen: () => void; onScan: () => void }) {
+function ApplicationRow({ app, first, startOpen, editable, onOpen, onScan }: { app: Application; first: boolean; startOpen: boolean; editable: boolean; onOpen: () => void; onScan: () => void }) {
   const { data, today, run } = useStore();
   const { lang, tr } = useLanguage();
   const scheme = data.schemes.find((s) => s.id === app.schemeId);
@@ -81,17 +80,15 @@ function ApplicationCard({ app, editable, onOpen, onScan }: { app: Application; 
   const name = lang === 'ml' ? scheme?.nameMl : scheme?.name;
 
   return (
-    <Card>
-      <Row style={{ alignItems: 'flex-start' }}>
-        <View style={{ flex: 1 }}>
-          <Text v="heading">{name}</Text>
-          <Pressable onPress={onOpen} accessibilityRole="link">
-            <Text v="small" color={COLORS.brand} style={{ fontSize: 14 }}>{member?.name}</Text>
-          </Pressable>
-        </View>
-        {health.stuck && <Badge tone="warning" icon="hourglass-outline" label={tr(`${health.daysInStage} days without change`, `${health.daysInStage} ദിവസമായി മാറ്റമില്ല`)} />}
-      </Row>
-
+    <Fold
+      first={first}
+      startOpen={startOpen}
+      title={name ?? app.schemeId}
+      note={`${member?.name}. ${pick(lang, STAGE_TEXT[app.status])}`}
+      badge={docs.length > 0 ? <Badge tone="warning" label={tr('Papers needed', 'രേഖ വേണം')} /> : health.stuck ? <Badge tone="warning" label={tr('No news', 'മാറ്റമില്ല')} /> : undefined}
+    >
+      <View style={{ paddingHorizontal: 16, paddingBottom: 16 }}>
+      {health.stuck && <Text v="small" color={COLORS.warning}>{tr(`${health.daysInStage} days without change`, `${health.daysInStage} ദിവസമായി മാറ്റമില്ല`)}</Text>}
       <View style={styles.steps} accessibilityLabel={pick(lang, STAGE_TEXT[app.status])}>
         {STAGES.map((stage, i) => {
           const done = i <= at;
@@ -120,8 +117,9 @@ function ApplicationCard({ app, editable, onOpen, onScan }: { app: Application; 
       {docs.length > 0 && <Banner tone="warning">{tr(`Still needed: ${docs.join(', ')}`, `ഇനിയും വേണ്ടത്: ${docs.join(', ')}`)}</Banner>}
       {app.renewOn && <Text v="small">{scheme?.isSocialPension ? tr('Next mustering', 'അടുത്ത മസ്റ്ററിംഗ്') : tr('Renew by', 'പുതുക്കേണ്ടത്')}: {formatDate(app.renewOn, lang)}</Text>}
 
+      <Row wrap style={{ marginTop: 4 }}>
       {editable && (
-        <Row wrap style={{ marginTop: 4 }}>
+        <>
           {next && (
             <Button
               small
@@ -131,9 +129,12 @@ function ApplicationCard({ app, editable, onOpen, onScan }: { app: Application; 
           )}
           {docs.length > 0 && <Button small kind="secondary" icon="scan-outline" label={tr('Read a certificate', 'സർട്ടിഫിക്കറ്റ്')} onPress={onScan} />}
           {app.history.length > 1 && <Button small kind="quiet" label={tr('Undo last step', 'അവസാന ഘട്ടം മാറ്റുക')} onPress={() => run((d, t) => moveApplication(d, t, app.id, -1), tr('Moved back one step', 'ഒരു ഘട്ടം പിന്നോട്ട് മാറ്റി'))} />}
-        </Row>
+        </>
       )}
-    </Card>
+      <Button small kind="quiet" label={tr(`Open ${member?.name}`, `${member?.name} – തുറക്കുക`)} onPress={onOpen} />
+      </Row>
+      </View>
+    </Fold>
   );
 }
 

@@ -35,10 +35,10 @@ npm run review-sheets  # rebuilds the sheets in docs/review
 | Health Inspector | Late care across wards | Record care |
 | Panchayat admin | Ward totals, no names | Edit scheme rules, assign and close grievances |
 
-- **Rules decide eligibility.** 19 Kerala and central schemes, each with a versioned rule. Every result is eligible, not eligible, or needs more information, with the reason for each condition.
+- **Rules decide eligibility.** 29 Kerala and central schemes, each with a versioned rule. Every result is eligible, not eligible, or needs more information, with the reason for each condition.
 - **One visit plan.** Late care, missing documents, stuck applications and unanswered questions are grouped by household, most urgent first.
 - **Care schedule.** Vaccines from the national schedule, antenatal visits, chronic-care visits and refills. Family a week before, field officer after 3 days, Health Inspector after 7.
-- **Assistant.** Answers from one household's records in English or Malayalam. Under scheme answers it quotes official pages, with a link (`src/data/officialSources.ts`). It does not decide eligibility or give medical advice, and sends emergencies to 108.
+- **Assistant.** Answers from one household's records in English or Malayalam. A small classifier learns from example questions in `src/data/chatExamples.ts`; it runs on the phone and is not a large language model. Scheme explanations and answers to common doubts are in `src/data/chatAnswers.ts`. Under scheme answers it quotes official pages, with a link (`src/data/officialSources.ts`). It does not decide eligibility or give medical advice, and sends emergencies to 108.
 
 ## Accounts and passwords
 
@@ -96,7 +96,9 @@ Caste is not an input. Where a scheme gives priority by caste, its rule says so 
 
 ## Scheme facts
 
-All 19 schemes were compared with public web sources on 29 December 2026. Some of those are news or finance sites rather than government orders, so the panchayat still has to confirm them. `docs/review/schemes.html` is the sheet for that.
+The first 19 schemes were compared with public web sources on 29 December 2026. Some of those are news or finance sites rather than government orders, so the panchayat still has to confirm them. `docs/review/schemes.html` is the sheet for that.
+
+The other 10 (seven for SC families, PMSBY, PMJJBY and Atal Pension) were added from official pages read on 30 December 2026. Limits the app cannot check, such as an exact income or earlier help, are written in each scheme's status note. A device with saved records gets new schemes the next time it opens; rules an admin has edited stay as they are.
 
 ## Where things are
 

@@ -8,7 +8,7 @@ import { useStore } from '../store/AppStore';
 import { COLORS, MONO } from '../theme';
 import { Household, UserRole } from '../types/models';
 import { pick, ROLE_TEXT, useLanguage } from '../utils/i18n';
-import { Badge, Banner, Button, Card, Chips, Empty, Field, Input, Row, Section, Sheet, Text } from './ui';
+import { Badge, Banner, Button, Card, Chips, Empty, Field, Fold, Input, Row, Section, Sheet, Text } from './ui';
 
 function useActor(): Account {
   const { session } = useStore();
@@ -113,15 +113,15 @@ export function AccountList({ onlyHouseholdIds }: { onlyHouseholdIds?: string[] 
       {!!list?.length && (
         <Card flush>
           {list.map((a, i) => (
-            <Row key={a.id} wrap style={[{ padding: 14 }, i > 0 && { borderTopWidth: 1, borderTopColor: COLORS.line }]}>
-              <View style={{ flexGrow: 1, flexBasis: 180 }}>
-                <Text v="strong">{a.name}</Text>
-                <Text v="small">{a.username}, {pick(lang, ROLE_TEXT[a.role])}{a.jobTitle ? ` (${a.jobTitle})` : ''}{a.ward ? `, ${a.ward}` : ''}</Text>
+            <Fold key={a.id} first={i === 0} title={a.name} note={`${a.jobTitle || pick(lang, ROLE_TEXT[a.role])}${a.ward ? `, ${a.ward}` : ''}`} badge={a.disabled ? <Badge label={tr('Off', 'നിർത്തി')} /> : a.mustChange && <Badge tone="info" label={tr('Not used yet', 'ഉപയോഗിച്ചിട്ടില്ല')} />}>
+              <View style={{ paddingHorizontal: 16, paddingBottom: 14, gap: 10 }}>
+                <Text v="small">{tr('Username', 'യൂസർനെയിം')}: {a.username}, {pick(lang, ROLE_TEXT[a.role])}</Text>
+                <Row wrap>
+                  <Button small kind="secondary" label={tr('New password', 'പുതിയ പാസ്‌വേഡ്')} onPress={() => setAsking(a)} />
+                  <Button small kind="secondary" label={a.disabled ? tr('Switch on', 'തുടങ്ങുക') : tr('Switch off', 'നിർത്തുക')} onPress={() => toggle(a)} />
+                </Row>
               </View>
-              {a.disabled ? <Badge label={tr('Off', 'നിർത്തി')} /> : a.mustChange && <Badge tone="info" label={tr('Not used yet', 'ഉപയോഗിച്ചിട്ടില്ല')} />}
-              <Button small kind="quiet" label={tr('New password', 'പുതിയ പാസ്‌വേഡ്')} onPress={() => setAsking(a)} />
-              <Button small kind="quiet" label={a.disabled ? tr('Switch on', 'തുടങ്ങുക') : tr('Switch off', 'നിർത്തുക')} onPress={() => toggle(a)} />
-            </Row>
+            </Fold>
           ))}
         </Card>
       )}

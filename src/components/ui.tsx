@@ -22,6 +22,9 @@ import { useBottomInset } from './SafeArea';
 export type IconName = keyof typeof Ionicons.glyphMap;
 
 // ---------- Type ----------
+/** Quiet text on the dark panel. */
+const ON_DARK = '#B9D5D0';
+
 type Variant = 'title' | 'heading' | 'strong' | 'body' | 'small' | 'number';
 
 export function Text({ v = 'body', color, style, ...rest }: TextProps & { v?: Variant; color?: string }) {
@@ -56,7 +59,7 @@ export function Screen({ children, narrow }: { children: React.ReactNode; narrow
 }
 
 export function PageHeader({ title, subtitle, action, onBack }: { title: string; subtitle?: string; action?: React.ReactNode; onBack?: () => void }) {
-  const { tr } = useLanguage();
+  const { lang, tr } = useLanguage();
   return (
     <View style={ui.pageHeader}>
       {onBack && (
@@ -64,7 +67,7 @@ export function PageHeader({ title, subtitle, action, onBack }: { title: string;
           <Icon name="arrow-back" size={22} color={COLORS.ink} />
         </Pressable>
       )}
-      <View style={ui.pageTitle}>
+      <View style={[ui.pageTitle, lang === 'ml' && { flexBasis: 200 }]}>
         <Text v="title" accessibilityRole="header">{title}</Text>
         {!!subtitle && <Text v="small" style={{ fontSize: 14 }}>{subtitle}</Text>}
       </View>
@@ -103,6 +106,52 @@ export function Columns({ children }: { children: React.ReactNode }) {
 
 export function Row({ children, style, gap = 8, wrap }: { children: React.ReactNode; style?: StyleProp<ViewStyle>; gap?: number; wrap?: boolean }) {
   return <View style={[{ flexDirection: 'row', alignItems: 'center', gap, flexWrap: wrap ? 'wrap' : 'nowrap' }, style]}>{children}</View>;
+}
+
+/** The dark panel that opens a staff page: the one thing to look at first. */
+export function Hero({ label, title, note, children }: { label: string; title: string; note?: string; children?: React.ReactNode }) {
+  return (
+    <View style={ui.hero}>
+      <Text v="small" color={ON_DARK}>{label}</Text>
+      <Text v="title" color="#FFFFFF" accessibilityRole="header">{title}</Text>
+      {!!note && <Text v="small" color={ON_DARK}>{note}</Text>}
+      {children}
+    </View>
+  );
+}
+
+/** A row inside the dark panel. */
+export function HeroRow({ icon, text, end, onPress }: { icon?: IconName; text: string; end?: string; onPress?: () => void }) {
+  return (
+    <Pressable disabled={!onPress} onPress={onPress} accessibilityRole={onPress ? 'button' : undefined} style={({ pressed }) => [ui.heroRow, pressed && { opacity: 0.7 }]}>
+      {icon && <Icon name={icon} color="#FFFFFF" />}
+      <Text style={{ flex: 1 }} color="#FFFFFF">{text}</Text>
+      {!!end && <Text v="strong" color="#FFFFFF">{end}</Text>}
+      {onPress && <Icon name="chevron-forward" size={18} color={ON_DARK} />}
+    </Pressable>
+  );
+}
+
+/** One short row in a card. Tapping it shows the details and buttons. */
+export function Fold({ title, note, badge, icon, first, startOpen = false, children }: { title: string; note?: string; badge?: React.ReactNode; icon?: { name: IconName; tone: Tone }; first?: boolean; startOpen?: boolean; children: React.ReactNode }) {
+  const [open, setOpen] = useState(startOpen);
+  // Malayalam words are long, so the badge goes under them instead of squeezing them.
+  const below = useLanguage().lang === 'ml';
+  return (
+    <View style={!first && { borderTopWidth: 1, borderTopColor: COLORS.line }}>
+      <Pressable onPress={() => setOpen(!open)} accessibilityRole="button" accessibilityState={{ expanded: open }} accessibilityLabel={title} style={({ pressed }) => [ui.foldHead, pressed && { backgroundColor: COLORS.sunken }]}>
+        {icon && <View style={[ui.foldIcon, { backgroundColor: TONES[icon.tone].bg }]}><Icon name={icon.name} size={22} color={TONES[icon.tone].fg} /></View>}
+        <View style={{ flex: 1, minWidth: 0 }}>
+          <Text v="strong">{title}</Text>
+          {!!note && <Text v="small">{note}</Text>}
+          {below && !!badge && <View style={{ flexDirection: 'row', marginTop: 4 }}>{badge}</View>}
+        </View>
+        {!below && badge}
+        <Icon name={open ? 'chevron-up' : 'chevron-down'} />
+      </Pressable>
+      {open && children}
+    </View>
+  );
 }
 
 const PAGE = 30;
@@ -399,9 +448,13 @@ export const ui = StyleSheet.create({
   screenPhone: { padding: 16, paddingBottom: 40, alignItems: 'center' },
   screenWide: { paddingHorizontal: 32, paddingVertical: 28, alignItems: 'center' },
   pageHeader: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 12, marginBottom: 20 },
-  pageTitle: { flexGrow: 1, flexShrink: 1, flexBasis: 200 },
+  pageTitle: { flexGrow: 1, flexShrink: 1, flexBasis: 150 },
   back: { width: TOUCH, height: TOUCH, alignItems: 'center', justifyContent: 'center', marginLeft: -10 },
   card: { backgroundColor: COLORS.surface, borderRadius: RADIUS.md, borderWidth: 1, borderColor: COLORS.line, padding: 16, marginBottom: 12, ...SHADOW },
+  hero: { backgroundColor: COLORS.brandDark, borderRadius: RADIUS.md + 4, padding: 20, marginBottom: 20 },
+  heroRow: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 52, paddingVertical: 8, borderTopWidth: 1, borderTopColor: 'rgba(255,255,255,0.16)' },
+  foldHead: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingVertical: 12, minHeight: 64 },
+  foldIcon: { width: 40, height: 40, borderRadius: RADIUS.sm, alignItems: 'center', justifyContent: 'center' },
   sectionHead: { flexDirection: 'row', alignItems: 'flex-end', gap: 12, marginBottom: 10 },
   button: {
     minHeight: TOUCH, paddingHorizontal: 16, borderRadius: RADIUS.sm + 2, borderWidth: 1, borderColor: 'transparent',

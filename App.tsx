@@ -140,7 +140,7 @@ function Shell() {
       case 'assistant':
         return <ChatbotScreen />;
       case 'overview':
-        return <DashboardScreen />;
+        return <DashboardScreen onOpenGrievances={reachable.includes('grievances') ? () => go('grievances') : undefined} />;
       case 'schemes':
         return <SchemesScreen />;
       case 'grievances':

@@ -23,17 +23,25 @@ export function ChatbotScreen() {
   const [input, setInput] = useState('');
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [lastSchemeId, setLastSchemeId] = useState<string>();
+  const [suggest, setSuggest] = useState<string[]>();
   const scroll = useRef<React.ComponentRef<typeof ScrollView>>(null);
 
   const member = people.find((m) => m.id === memberId) ?? people[0];
   const household = data.households.find((h) => h.id === householdId);
 
-  const prompts = [
+  // After a scheme is explained, offer the next questions about it.
+  const prompts = suggest ?? (lastSchemeId ? [
+    tr('Who can get it?', 'ആർക്ക് കിട്ടും?'),
+    tr('Which documents?', 'എന്തൊക്കെ രേഖകൾ?'),
+    tr('Where do I apply?', 'എവിടെ അപേക്ഷിക്കണം?'),
+    tr('All schemes', 'എല്ലാ പദ്ധതികളും'),
+  ] : [
     tr('Explain Widow Pension', 'വിധവാ പെൻഷൻ എന്താണ്?'),
     tr('Which schemes match?', 'ഏതൊക്കെ പദ്ധതി?'),
     tr('Next vaccine due', 'അടുത്ത വാക്സിൻ'),
+    tr('Can I get two pensions?', 'രണ്ട് പെൻഷൻ കിട്ടുമോ?'),
     tr('Application status', 'അപേക്ഷയുടെ നില'),
-  ];
+  ]);
 
   const send = (raw?: string) => {
     const text = (raw ?? input).trim();
@@ -47,6 +55,7 @@ export function ChatbotScreen() {
       events: allCareEvents(one, today), applications: one.applications, lastSchemeId,
     });
     if (reply.schemeId) setLastSchemeId(reply.schemeId);
+    setSuggest(reply.suggest);
     if (reply.grievanceText && household) run((d, t) => addGrievance(d, t, { householdId: household.id, category: grievanceCategory(reply.grievanceText!), text: reply.grievanceText! }));
     const time = new Date().toTimeString().slice(0, 5);
     setMessages((m) => [...m, { id: newId('msg'), sender: 'user', text, timestamp: time }, { id: newId('msg'), sender: 'bot', text: reply.text, tag: reply.tag, timestamp: time, official: reply.schemeId ? officialText(reply.schemeId, text) : undefined }]);
@@ -60,6 +69,7 @@ export function ChatbotScreen() {
     // A new family must not see the last one's conversation.
     setMessages([]);
     setLastSchemeId(undefined);
+    setSuggest(undefined);
     setPicking(false);
   };
 
@@ -90,7 +100,7 @@ export function ChatbotScreen() {
       <ScrollView ref={scroll} style={{ flex: 1 }} contentContainerStyle={styles.chat}>
         <View style={styles.inner}>
           <View style={styles.bot}>
-            <Text>{tr('Ask about schemes, documents, vaccine dates or an application. I answer from this family’s records. I can’t decide eligibility or give medical advice.', 'പദ്ധതികൾ, രേഖകൾ, വാക്സിൻ തീയതി, അപേക്ഷ എന്നിവയെക്കുറിച്ച് ചോദിക്കാം. ഈ കുടുംബത്തിന്റെ രേഖകളിൽ നിന്നാണ് ഉത്തരം. അർഹത തീരുമാനിക്കാനോ വൈദ്യോപദേശം നൽകാനോ കഴിയില്ല.')}</Text>
+            <Text>{tr('Ask about schemes, documents, vaccine dates or an application, in your own words. I answer from this family’s records and official pages. I can’t decide eligibility or give medical advice.', 'പദ്ധതികൾ, രേഖകൾ, വാക്സിൻ തീയതി, അപേക്ഷ എന്നിവയെക്കുറിച്ച് ചോദിക്കാം. ഈ കുടുംബത്തിന്റെ രേഖകളിൽ നിന്നാണ് ഉത്തരം. അർഹത തീരുമാനിക്കാനോ വൈദ്യോപദേശം നൽകാനോ കഴിയില്ല.')}</Text>
           </View>
           {messages.map((m) => {
             const urgent = m.tag === 'EMERGENCY';

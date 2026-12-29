@@ -12,7 +12,7 @@ import { SchemeCategory } from '../types/models';
 import { formatDate } from '../utils/dates';
 import { CATEGORY_TEXT, pick, useLanguage } from '../utils/i18n';
 
-const GROUPS: [SchemeCategory, IconName, Tone][] = [
+export const GROUPS: [SchemeCategory, IconName, Tone][] = [
   ['Health', 'medkit', 'danger'],
   ['Elderly', 'walk', 'warning'],
   ['Women', 'woman', 'info'],

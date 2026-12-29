@@ -36,21 +36,57 @@ const outcome = (d, id, scheme, patch = {}, hh = {}) => {
 };
 
 // ---------- Rules ----------
-test('every one of the 19 schemes has a rule in force', () => {
-  assert.equal(SCHEMES_CATALOG.length, 19);
+test('every one of the 29 schemes has a rule in force', () => {
+  assert.equal(SCHEMES_CATALOG.length, 29);
   for (const s of SCHEMES_CATALOG) assert.ok(eng.activeRuleFor(s.id, DEFAULT_RULES, TODAY), s.id);
 });
 
 test('hand-checked results for the demo families', () => {
   const d = start();
   const eligible = (id) => Object.values(check(d, person(d, id))).filter((r) => r.outcome === 'eligible').map((r) => r.scheme.id).sort();
-  assert.deepEqual(eligible('mem_001'), ['agri_pension', 'ignoaps', 'kasp_pmjay', 'life_mission', 'pm_ujjwala', 'widow_pension']);
-  assert.deepEqual(eligible('mem_002'), ['jsy', 'kasp_pmjay', 'life_mission', 'pm_ujjwala', 'pmmvy']);
-  assert.deepEqual(eligible('mem_003'), ['kasp_pmjay', 'pm_kisan']);
+  assert.deepEqual(eligible('mem_001'), ['agri_pension', 'ignoaps', 'kasp_pmjay', 'life_mission', 'pm_ujjwala', 'pmsby', 'sc_house_repair', 'sc_land_purchase', 'widow_pension']);
+  assert.deepEqual(eligible('mem_002'), ['atal_pension', 'jsy', 'kasp_pmjay', 'life_mission', 'pm_ujjwala', 'pmjjby', 'pmmvy', 'pmsby', 'sc_farm_land', 'sc_house_repair', 'sc_land_purchase', 'sc_self_employment']);
+  assert.deepEqual(eligible('mem_003'), ['kasp_pmjay', 'pm_kisan', 'pmjjby', 'pmsby']);
   assert.deepEqual(eligible('mem_004'), ['kasp_pmjay', 'sukanya_samriddhi', 'uip']);
-  assert.deepEqual(eligible('mem_005'), ['egrantz', 'kasp_pmjay']);
+  assert.deepEqual(eligible('mem_005'), ['atal_pension', 'egrantz', 'kasp_pmjay', 'pmjjby', 'pmsby']);
   assert.deepEqual(eligible('mem_006'), ['aswasakiranam', 'ayushman_vay_vandana', 'disability_pension', 'ignoaps', 'vayomithram']);
-  assert.deepEqual(eligible('mem_007'), ['unmarried_women_pension']);
+  assert.deepEqual(eligible('mem_007'), ['pmsby', 'unmarried_women_pension']);
+});
+
+test('SC department schemes follow the limits on the official pages', () => {
+  const d = start();
+  const on = (id, scheme, member = {}, house = {}) => {
+    const p = { ...person(d, id), ...member };
+    return check({ ...d, households: d.households.map((x) => (x.id === p.householdId ? { ...x, ...house } : x)) }, p)[scheme].outcome;
+  };
+  const plot = { landCents: 2, houseType: 'kacha' };
+  assert.equal(on('mem_002', 'kr_narayanan_housing', {}, plot), 'eligible');
+  assert.equal(on('mem_002', 'kr_narayanan_housing', {}, { ...plot, landCents: 1 }), 'not_eligible');
+  assert.equal(on('mem_002', 'kr_narayanan_housing', {}, { ...plot, houseType: 'pucca' }), 'not_eligible');
+  assert.equal(on('mem_002', 'kr_narayanan_housing', { maritalStatus: 'unmarried' }, plot), 'not_eligible');
+  assert.equal(on('mem_002', 'kr_narayanan_housing', { maritalStatus: 'unmarried', dob: '1970-01-01' }, plot), 'eligible');
+  assert.equal(on('mem_002', 'kr_narayanan_housing', { dob: '1950-01-01' }, plot), 'not_eligible');
+  assert.equal(on('mem_002', 'sc_land_purchase', {}, { landCents: 1 }), 'not_eligible');
+  assert.equal(on('mem_002', 'sc_farm_land', {}, { landCents: 11 }), 'not_eligible');
+  assert.equal(on('mem_002', 'sc_marriage'), 'not_eligible');
+  assert.equal(on('mem_002', 'sc_marriage', { maritalStatus: 'unmarried' }), 'eligible');
+  assert.equal(on('mem_002', 'sc_study_room', { isStudying: true, educationLevel: 'school', dob: '2014-01-01' }), 'eligible');
+  assert.equal(on('mem_002', 'sc_study_room', { isStudying: true, educationLevel: 'degree' }), 'not_eligible');
+  for (const id of ['kr_narayanan_housing', 'sc_land_purchase', 'sc_house_repair', 'sc_self_employment', 'sc_farm_land']) assert.equal(on('mem_002', id, { casteCategory: 'OBC' }, plot), 'not_eligible', id);
+  assert.equal(on('mem_002', 'atal_pension', { isTaxPayer: true }), 'not_eligible');
+  assert.equal(on('mem_002', 'atal_pension', { isTaxPayer: undefined }), 'missing_info');
+});
+
+test('a device with saved records gets newly added schemes and keeps its edited rules', () => {
+  const { addNewSchemes } = require('../.build/store/appData');
+  const d = start();
+  const edited = { ...d.rules[0], version: 99 };
+  const old = { ...d, schemes: d.schemes.slice(0, 19), rules: [edited, ...d.rules.slice(1, 19)] };
+  const now = addNewSchemes(old);
+  assert.equal(now.schemes.length, d.schemes.length);
+  assert.equal(now.rules.length, d.rules.length);
+  assert.equal(now.rules[0], edited);
+  assert.equal(addNewSchemes(now), now);
 });
 
 test('widow pension is for women only', () => {
@@ -396,9 +432,11 @@ test('assistant: everyday questions find the right scheme, in English, Malayalam
   ]) assert.equal(chat(q).schemeId, id, q);
   for (const q of ['hi', 'നമസ്കാരം', 'thank you', 'what schemes can I get', 'enikku enthokke kittum']) assert.equal(chat(q).tag, 'ANSWER', q);
   assert.match(chat('any pension?').text, /Disability Pension/);
-  assert.match(chat('all schemes').text, /19 schemes[^]*Health\n• KASP/);
+  assert.match(chat('all schemes').text, /29 schemes[^]*Health\n• KASP/);
   assert.match(chat('അമ്മയ്ക്ക് 65 വയസ്സായി പെൻഷൻ കിട്ടുമോ').text, new RegExp(person(start(), 'mem_001')?.name ?? 'Lakshmi'));
   assert.equal(chat('nenju vedana').tag, 'EMERGENCY');
+  assert.equal(chat('accident insurance').schemeId, 'pmsby');
+  for (const q of ['accident on the road', 'had an accident, is there accident insurance']) assert.equal(chat(q).tag, 'EMERGENCY', q);
   assert.equal(chat('panikku marunnu').tag, 'REFUSED');
 });
 
@@ -433,4 +471,35 @@ test('assistant: official lines are found for the question, and every source is 
   } finally {
     delete chat.last;
   }
+});
+
+test('assistant: understands everyday questions it was not taught', () => {
+  const Q = require('./chatQuestions.json');
+  const { CHAT_EXAMPLES } = require('../.build/data/chatExamples');
+  const taught = new Set(Object.values(CHAT_EXAMPLES).flat().map((x) => x.toLowerCase()));
+  const right = (rows, key) => rows.filter(([q, id]) => chat(q, 'mem_001')[key] === id).length / rows.length;
+  for (const set of [Q, Q.unseen]) {
+    for (const [q] of [...set.schemes, ...set.doubts]) assert.ok(!taught.has(q.toLowerCase()), `taught the answer: ${q}`);
+    assert.ok(right(set.schemes, 'schemeId') >= 0.8, 'schemes');
+    assert.ok(right(set.doubts, 'doubtId') >= 0.8, 'doubts');
+    assert.ok(set.neither.filter((q) => chat(q).tag === 'HANDOFF').length / set.neither.length >= 0.85, 'unrelated');
+  }
+});
+
+test('assistant: explains every scheme and doubt in both languages', () => {
+  const { SCHEME_ABOUT, DOUBTS } = require('../.build/data/chatAnswers');
+  const { CHAT_EXAMPLES } = require('../.build/data/chatExamples');
+  const ids = start().schemes.map((s) => s.id);
+  assert.deepEqual(Object.keys(SCHEME_ABOUT).sort(), [...ids].sort());
+  assert.deepEqual(Object.keys(CHAT_EXAMPLES).sort(), [...ids, ...Object.keys(DOUBTS), 'none'].sort());
+  for (const s of start().schemes) assert.ok(chat(`explain ${s.name}`).text.includes(SCHEME_ABOUT[s.id][0]), s.id);
+  assert.match(chat('can I get two pensions?', 'mem_001', 'ml').text, /രണ്ടെണ്ണം/);
+});
+
+test('assistant: better understanding does not loosen the guardrails', () => {
+  for (const q of ['free medicine for my fever', 'free treatment for my cough', 'should I stop taking insulin, it costs money', 'which free tablets for heart pain']) assert.equal(chat(q).tag, 'REFUSED', q);
+  for (const q of ['my husband died and I want to die', 'surgery cost, chest pain now']) assert.equal(chat(q).tag, 'EMERGENCY', q);
+  assert.equal(chat('free treatment card').schemeId, 'kasp_pmjay');
+  assert.equal(chat('is my neighbour getting pension').tag, 'HANDOFF');
+  assert.equal(chat('has my pension money come').doubtId, undefined);
 });

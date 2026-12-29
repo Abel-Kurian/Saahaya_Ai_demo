@@ -1,11 +1,11 @@
 import React, { useMemo } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
-import { Badge, Button, Card, Empty, Icon, IconName, PageHeader, Screen, Section, Stat, Stats, Text, useShowMore } from '../components/ui';
+import { Linking, Pressable, StyleSheet, View } from 'react-native';
+import { Badge, Button, Card, Empty, Fold, Hero, HeroRow, Icon, IconName, PageHeader, Row, Screen, Section, Text, useShowMore } from '../components/ui';
 import { allCareEvents, isOpen } from '../engine/careSchedule';
 import { docLabel } from '../engine/documents';
 import { buildVisitPlan, VisitTask } from '../engine/worklist';
 import { useStore } from '../store/AppStore';
-import { COLORS, Tone } from '../theme';
+import { COLORS, RADIUS, SHADOW, Tone, TONES } from '../theme';
 import { formatDate } from '../utils/dates';
 import { useLanguage } from '../utils/i18n';
 
@@ -27,7 +27,8 @@ export function TodayScreen({ onOpenHousehold, onGo }: Props) {
   const { lang, tr } = useLanguage();
   const plan = useMemo(() => buildVisitPlan(data, today), [data, today]);
   const care = useMemo(() => allCareEvents(data, today).filter(isOpen), [data, today]);
-  const { shown, more } = useShowMore(plan);
+  const [next, ...others] = plan;
+  const { shown, more } = useShowMore(others);
   const tasks = plan.flatMap((v) => v.tasks);
   const alerts = data.schemeAlerts.filter((a) => a.newlyEligible.length > 0).slice(0, 2);
 
@@ -56,16 +57,43 @@ export function TodayScreen({ onOpenHousehold, onGo }: Props) {
     }
   };
 
-  return (
-    <Screen>
-      <PageHeader title={tr('Visits for today', 'ഇന്നത്തെ സന്ദർശനങ്ങൾ')} subtitle={`${formatDate(today, lang)}, ${session.ward}`} action={<Button small kind="secondary" icon="flag-outline" label={tr('Grievances', 'പരാതികൾ')} onPress={() => onGo('grievances')} />} />
+  const openTask = (householdId: string, t: VisitTask) =>
+    t.kind === 'care' ? onGo('care', t.member.id) : t.kind === 'apply' || t.kind === 'missing' ? onOpenHousehold(householdId, t.member.id) : onGo('applications', t.member.id);
+  const todo = (n: number) => tr(`${n} ${n === 1 ? 'thing' : 'things'} to do`, `${n} കാര്യങ്ങൾ`);
 
-      <Stats>
-        <Stat label={tr('Care that is late', 'വൈകിയ പരിചരണം')} value={care.filter((e) => e.level >= 2).length} tone={care.some((e) => e.level === 3) ? 'danger' : undefined} />
-        <Stat label={tr('Care due this week', 'ഈ ആഴ്ച')} value={care.filter((e) => e.level === 1).length} />
-        <Stat label={tr('Applications waiting on us', 'നമ്മൾ ചെയ്യേണ്ട അപേക്ഷകൾ')} value={tasks.filter((x) => x.kind === 'documents' || x.kind === 'stuck').length} />
-        <Stat label={tr('Households to visit', 'സന്ദർശിക്കേണ്ട വീടുകൾ')} value={plan.length} />
-      </Stats>
+  const counts: { label: string; n: number; tone: Tone; page: 'care' | 'applications' | 'grievances' }[] = [
+    { label: tr('Late care', 'വൈകി'), n: care.filter((e) => e.level >= 2).length, tone: 'danger', page: 'care' },
+    { label: tr('Waiting papers', 'അപേക്ഷ'), n: tasks.filter((x) => x.kind === 'documents' || x.kind === 'stuck').length, tone: 'warning', page: 'applications' },
+    { label: tr('Grievances', 'പരാതി'), n: data.grievances.filter((g) => g.status !== 'Resolved').length, tone: 'info', page: 'grievances' },
+  ];
+
+  return (
+    <Screen narrow>
+      <PageHeader title={tr('Today', 'ഇന്ന്')} subtitle={`${formatDate(today, lang)}, ${session.ward}`} />
+
+      {!next ? <Empty icon="checkmark-done-outline" title={tr('Nothing is waiting', 'ഒന്നും ബാക്കിയില്ല')} /> : (
+        <Hero label={tr('Visit first', 'ആദ്യം സന്ദർശിക്കുക')} title={next.household.headName} note={todo(next.tasks.length)}>
+          <View style={{ marginTop: 12, marginBottom: 14 }}>
+            {next.tasks.slice(0, 2).map((t) => {
+              const d = describe(t);
+              return <HeroRow key={t.id} icon={TASK_ICON[t.kind]} text={d.text} end={d.badge} onPress={() => openTask(next.household.id, t)} />;
+            })}
+          </View>
+          <Row>
+            <Button grow kind="secondary" label={tr('Open family', 'കുടുംബം തുറക്കുക')} onPress={() => onOpenHousehold(next.household.id)} />
+            {!!next.household.phone && <Button grow kind="secondary" icon="call-outline" label={tr('Call', 'വിളിക്കുക')} onPress={() => { Linking.openURL(`tel:${next.household.phone}`).catch(() => undefined); }} />}
+          </Row>
+        </Hero>
+      )}
+
+      <Row gap={10} style={{ marginBottom: 24, alignItems: 'stretch' }}>
+        {counts.map((c) => (
+          <Pressable key={c.page} onPress={() => onGo(c.page)} accessibilityRole="button" accessibilityLabel={`${c.label}: ${c.n}`} style={({ pressed }) => [styles.count, pressed && { backgroundColor: COLORS.sunken }]}>
+            <Text v="number" color={c.n > 0 ? TONES[c.tone].fg : COLORS.muted}>{c.n}</Text>
+            <Text v="small" color={COLORS.text}>{c.label}</Text>
+          </Pressable>
+        ))}
+      </Row>
 
       {alerts.map((a) => {
         const scheme = data.schemes.find((s) => s.id === a.schemeId);
@@ -78,47 +106,42 @@ export function TodayScreen({ onOpenHousehold, onGo }: Props) {
         );
       })}
 
-      <Section title={tr('Who to see first', 'ആദ്യം ആരെ കാണണം')} note={tr('Most urgent household first. One visit covers everything listed.', 'ഏറ്റവും അടിയന്തരമായ വീട് ആദ്യം. ഒറ്റ സന്ദർശനത്തിൽ എല്ലാം ചെയ്യാം.')}>
-        {plan.length === 0 && <Empty icon="checkmark-done-outline" title={tr('Nothing is waiting', 'ഒന്നും ബാക്കിയില്ല')} />}
-        {shown.map((visit) => (
-          <Card key={visit.household.id} flush>
-            <Pressable onPress={() => onOpenHousehold(visit.household.id)} accessibilityRole="button" style={({ pressed }) => [styles.head, pressed && { backgroundColor: COLORS.sunken }]}>
-              <View style={{ flex: 1 }}>
-                <Text v="heading">{visit.household.headName}</Text>
-                <Text v="small">
-                  {tr(`${visit.tasks.length} ${visit.tasks.length === 1 ? 'thing' : 'things'} to do`, `${visit.tasks.length} കാര്യങ്ങൾ`)}
-                  {visit.household.phone ? `, ${visit.household.phone}` : tr(', no phone', ', ഫോൺ ഇല്ല')}
-                </Text>
-              </View>
-              <Icon name="chevron-forward" />
-            </Pressable>
-            {visit.tasks.map((task) => {
-              const d = describe(task);
+      {others.length > 0 && (
+        <Section title={tr('Then visit', 'അതിനുശേഷം')}>
+          <Card flush>
+            {shown.map(({ household, tasks: list }, i) => {
+              const top = describe(list[0]);
               return (
-                <Pressable
-                  key={task.id}
-                  onPress={() => (task.kind === 'care' ? onGo('care', task.member.id) : task.kind === 'apply' || task.kind === 'missing' ? onOpenHousehold(visit.household.id, task.member.id) : onGo('applications', task.member.id))}
-                  accessibilityRole="button"
-                  style={({ pressed }) => [styles.task, pressed && { backgroundColor: COLORS.sunken }]}
-                >
-                  <Icon name={TASK_ICON[task.kind]} size={20} color={d.tone === 'neutral' ? COLORS.muted : d.tone === 'danger' ? COLORS.danger : d.tone === 'warning' ? COLORS.warning : COLORS.info} />
-                  <View style={{ flex: 1 }}>
-                    <Text>{d.text}</Text>
-                    <Text v="small">{task.member.name}</Text>
+                <Fold key={household.id} first={i === 0} title={household.headName} note={todo(list.length)} badge={top.badge && <Badge label={top.badge} tone={top.tone} />}>
+                  {list.map((t) => {
+                    const d = describe(t);
+                    return (
+                      <Pressable key={t.id} onPress={() => openTask(household.id, t)} accessibilityRole="button" style={({ pressed }) => [styles.task, pressed && { backgroundColor: COLORS.sunken }]}>
+                        <Icon name={TASK_ICON[t.kind]} color={d.tone === 'neutral' ? COLORS.muted : TONES[d.tone].fg} />
+                        <View style={{ flex: 1 }}>
+                          <Text style={{ fontSize: 15 }}>{d.text}</Text>
+                          <Text v="small">{t.member.name}{d.badge ? `, ${d.badge}` : ''}</Text>
+                        </View>
+                        <Icon name="chevron-forward" size={18} />
+                      </Pressable>
+                    );
+                  })}
+                  <View style={styles.open}><Button small grow kind="secondary" label={tr('Open family', 'കുടുംബം തുറക്കുക')} onPress={() => onOpenHousehold(household.id)} />
+                    {!!household.phone && <Button small grow kind="secondary" icon="call-outline" label={tr('Call', 'വിളിക്കുക')} onPress={() => { Linking.openURL(`tel:${household.phone}`).catch(() => undefined); }} />}
                   </View>
-                  {d.badge && <Badge label={d.badge} tone={d.tone} />}
-                </Pressable>
+                </Fold>
               );
             })}
           </Card>
-        ))}
-        {more}
-      </Section>
+          {more}
+        </Section>
+      )}
     </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  head: { flexDirection: 'row', alignItems: 'center', padding: 16, paddingBottom: 12 },
-  task: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingVertical: 10, minHeight: 56, borderTopWidth: 1, borderTopColor: COLORS.line },
+  count: { flex: 1, padding: 12, borderRadius: RADIUS.md, borderWidth: 1, borderColor: COLORS.line, backgroundColor: COLORS.surface, ...SHADOW },
+  task: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingVertical: 8, minHeight: 56, backgroundColor: COLORS.bg },
+  open: { flexDirection: 'row', gap: 10, padding: 16, backgroundColor: COLORS.bg },
 });

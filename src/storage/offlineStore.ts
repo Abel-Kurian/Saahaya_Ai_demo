@@ -1,5 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { AppData, createEmptyData, refreshReminders } from '../store/appData';
+import { addNewSchemes, AppData, createEmptyData, refreshReminders } from '../store/appData';
 import { todayISO } from '../utils/dates';
 import { ChunkedStore } from './chunks';
 import { openDatabase } from './database';
@@ -56,7 +56,7 @@ export async function loadData(): Promise<AppData> {
       saved = await loadBasic();
     }
     if (!saved || !Array.isArray(saved.households)) return createEmptyData();
-    return refreshReminders({ ...saved, session: null }, todayISO(saved.clockOffset));
+    return refreshReminders(addNewSchemes({ ...saved, session: null }), todayISO(saved.clockOffset));
   } catch {
     unreadable = true;
     return createEmptyData();

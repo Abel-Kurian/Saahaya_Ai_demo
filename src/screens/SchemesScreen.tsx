@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
-import { Badge, Banner, Button, Card, Chips, Columns, Empty, Field, Icon, Input, Option, PageHeader, Row, Screen, Section, Sheet, Text, YesNo } from '../components/ui';
+import { Badge, Banner, Button, Card, Chips, Columns, Empty, Field, Fold, Icon, Input, Option, PageHeader, Row, Screen, Section, Sheet, Text, YesNo } from '../components/ui';
 import { readDate } from '../components/MemberFields';
 import { docLabel, DOC } from '../engine/documents';
 import { activeRuleFor, compareRules } from '../engine/eligibilityEngine';
@@ -9,6 +9,7 @@ import { useBack } from '../platform/back';
 import { newId, publishRule } from '../store/actions';
 import { useStore } from '../store/AppStore';
 import { COLORS } from '../theme';
+import { GROUPS as CATEGORY_GROUPS } from './HomeScreen';
 import { EligibilityRule, RuleCondition, RuleGroup, RuleOperator, Scheme, SchemeCategory } from '../types/models';
 import { formatDate } from '../utils/dates';
 import { CATEGORY_TEXT, pick, useLanguage } from '../utils/i18n';
@@ -33,38 +34,34 @@ export function SchemesScreen() {
   const q = query.trim().toLowerCase();
   const matches = data.schemes.filter((s) => !q || s.name.toLowerCase().includes(q) || s.nameMl.includes(query.trim()));
   return (
-    <Screen>
+    <Screen narrow>
       <PageHeader
-        title={tr('Schemes and rules', 'പദ്ധതികളും ചട്ടങ്ങളും')}
-        subtitle={tr('Open a scheme to change who it covers. Every household is re-checked when you publish.', 'പദ്ധതി തുറന്ന് ചട്ടം മാറ്റാം. പ്രസിദ്ധീകരിക്കുമ്പോൾ എല്ലാ കുടുംബങ്ങളും വീണ്ടും പരിശോധിക്കും.')}
-        action={<Button icon="add" label={tr('Add scheme', 'പദ്ധതി ചേർക്കുക')} onPress={() => setCreating(true)} />}
+        title={tr('Schemes', 'പദ്ധതികൾ')}
+        subtitle={tr('Open a scheme to change who it covers.', 'പദ്ധതി തുറന്ന് ചട്ടം മാറ്റാം.')}
+        action={<Button icon="add" label={tr('Add scheme', 'പുതിയത്')} onPress={() => setCreating(true)} />}
       />
       <View style={{ maxWidth: 480, marginBottom: 16 }}><Input icon="search" label={tr('Search schemes', 'തിരയുക')} placeholder={tr('Scheme name', 'പദ്ധതിയുടെ പേര്')} value={query} onChange={setQuery} /></View>
       {matches.length === 0 && <Empty icon="search-outline" title={tr('No scheme found', 'പദ്ധതി കണ്ടെത്തിയില്ല')} />}
-      {CATEGORIES.map((c) => {
+      {matches.length > 0 && <Card flush>{CATEGORY_GROUPS.filter(([c]) => matches.some((s) => s.category === c)).map(([c, icon, tone], g) => {
         const list = matches.filter((s) => s.category === c);
-        if (list.length === 0) return null;
         return (
-          <Section key={c} title={pick(lang, CATEGORY_TEXT[c])}>
-            <Card flush>
-              {list.map((s, i) => {
+          <Fold key={`${c}${q ? ':found' : ''}`} first={g === 0} startOpen={!!q} icon={{ name: icon, tone }} title={pick(lang, CATEGORY_TEXT[c])} note={tr(`${list.length} ${list.length === 1 ? 'scheme' : 'schemes'}`, `${list.length} പദ്ധതികൾ`)}>
+              {list.map((s) => {
                 const rule = activeRuleFor(s.id, data.rules, today);
                 return (
-                  <Pressable key={s.id} onPress={() => setOpenId(s.id)} accessibilityRole="button" style={({ pressed }) => [styles.row, i > 0 && styles.line, pressed && { backgroundColor: COLORS.sunken }]}>
+                  <Pressable key={s.id} onPress={() => setOpenId(s.id)} accessibilityRole="button" style={({ pressed }) => [styles.row, styles.line, { backgroundColor: pressed ? COLORS.sunken : COLORS.bg }]}>
                     <View style={{ flex: 1 }}>
                       <Text v="strong">{lang === 'ml' ? s.nameMl : s.name}</Text>
                       <Text v="small" style={{ fontSize: 14 }}>{lang === 'ml' ? s.benefitMl : s.benefit}</Text>
                     </View>
                     {!rule ? <Badge label={tr('Switched off', 'നിർത്തി')} /> : s.availability !== 'open' ? <Badge tone="warning" label={s.availability === 'on_hold' ? tr('On hold', 'നിർത്തിവച്ചു') : tr('Not in Kerala yet', 'കേരളത്തിലില്ല')} /> : null}
-                    <Text v="small">{rule ? `v${rule.version}` : ''}</Text>
                     <Icon name="chevron-forward" />
                   </Pressable>
                 );
               })}
-            </Card>
-          </Section>
+          </Fold>
         );
-      })}
+      })}</Card>}
       {creating && <NewScheme onClose={() => setCreating(false)} onContinue={(s) => { setCreating(false); setDraftScheme(s); }} />}
     </Screen>
   );
