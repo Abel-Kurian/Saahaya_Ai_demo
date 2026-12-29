@@ -48,11 +48,13 @@ function evalTree(tree: TreeNode, x: number[]): number {
   return node.value;
 }
 
-function predict(raw: number[]) {
+/** `inUse` skips models with no weight. The explanation asks seven times over, so that work adds up. */
+function predict(raw: number[], inUse = false) {
   const { means, stds } = MODEL.scaler;
   const x = raw.map((v, j) => (v - means[j]) / (stds[j] || 1));
 
-  const rf = MODEL.rfTrees.reduce((s, t) => s + evalTree(t, x), 0) / MODEL.rfTrees.length;
+  const w = MODEL.ensembleWeights;
+  const rf = inUse && w.rf === 0 ? 0 : MODEL.rfTrees.reduce((s, t) => s + evalTree(t, x), 0) / MODEL.rfTrees.length;
 
   const { initLogOdds, learningRate, trees } = MODEL.gbModel;
   const gb = sigmoid(trees.reduce((s, t) => s + learningRate * evalTree(t, x), initLogOdds));
@@ -62,7 +64,6 @@ function predict(raw: number[]) {
     W1.reduce((sum, row, h) => sum + W2[h] * Math.max(0, row.reduce((s, w, j) => s + w * x[j], b1[h])), b2)
   );
 
-  const w = MODEL.ensembleWeights;
   return { rf, gb, nn, ensemble: w.rf * rf + w.gb * gb + w.nn * nn };
 }
 
@@ -76,7 +77,7 @@ function explain(raw: number[], full: number): RankFactor[] {
   return FACTOR_INDEX.map(({ factor, index }) => {
     const neutral = [...raw];
     for (const j of index) neutral[j] = MODEL.scaler.means[j];
-    return { factor, points: Math.round((full - predict(neutral).ensemble) * 100) };
+    return { factor, points: Math.round((full - predict(neutral, true).ensemble) * 100) };
   })
     .filter((f) => Math.abs(f.points) >= 2)
     .sort((a, b) => Math.abs(b.points) - Math.abs(a.points))

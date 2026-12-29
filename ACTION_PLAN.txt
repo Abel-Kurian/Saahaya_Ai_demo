@@ -89,6 +89,7 @@ right, and the Android app compiles for the phone's JavaScript engine. Still to 
 [ ] SQLite on the phone (Phase 2 of the original plan, brought forward). Written: 11 tables, only changed
     rows saved, old records moved across. The same SQL passes tests on a real SQLite database. Needs
     npm install, then a check on a phone: Settings should say "Kept in an SQLite database".
+    Opening takes 8 database calls (was 54); loading the samples takes 29 (was 377).
 
 
 STAGE 4 - SERVER AND SYNC                                                     DEFERRED at your request

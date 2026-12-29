@@ -220,10 +220,12 @@ export class AccountService {
       }
       // Said only to someone who knows the password.
       if (found.disabled) return { ok: false, error: 'disabled' };
-      delete book.failures[username];
+      const weak = found.credential.iterations < this.deps.iterations;
       // Strengthen an older hash while the password is at hand.
-      if (found.credential.iterations < this.deps.iterations) found.credential = await this.hash(password);
-      await this.save(book);
+      if (weak) found.credential = await this.hash(password);
+      delete book.failures[username];
+      // An ordinary sign-in changes nothing, and writing to a phone's encrypted store is slow.
+      if (weak || past) await this.save(book);
       return { ok: true, account: this.publicView(found) };
     });
   }

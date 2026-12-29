@@ -164,6 +164,17 @@ test('household card code: fixed size, no personal details, reads back', () => {
   assert.throws(() => qrMatrix('x'.repeat(43)));
 });
 
+test('an ordinary sign-in writes nothing; one after a wrong try clears the count', async () => {
+  const { s, state } = await ready();
+  const before = state.raw;
+  await s.signIn('office', ADMIN.password);
+  assert.equal(state.raw, before);
+  await s.signIn('office', 'wrong one');
+  assert.notEqual(state.raw, before);
+  await s.signIn('office', ADMIN.password);
+  assert.deepEqual(JSON.parse(state.raw).failures, {});
+});
+
 test('demo accounts: one of each type, and never added over existing accounts', async () => {
   const { DEMO_ADMIN, DEMO_USERS, DEMO_PASSWORD } = require(B + 'auth/demo.js');
   const x = service();
@@ -228,6 +239,10 @@ test('SQLite: every record comes back, and only changed rows are written', async
   next = { ...next, members: [next.members[0], { ...a, id: 'middle' }, ...next.members.slice(1)] };
   await store.save(next);
   assert.deepEqual(await reopen(), plain(next));
+  // More rows than fit in one statement.
+  next = { ...next, members: Array.from({ length: 1234 }, (_, i) => ({ ...a, id: `m${i}` })) };
+  await store.save(next);
+  assert.deepEqual(await reopen(), plain(next));
   await store.clear();
   assert.equal(await reopen(), null);
   assert.equal(count('SELECT count(*) n FROM members'), 0);
@@ -242,9 +257,9 @@ test('SQLite: a save that fails halfway leaves the earlier records alone, and ca
   await store.prepare();
   await store.save(data);
   const run = db.runAsync;
-  let left = 3;
+  let left = 1;
   db.runAsync = async (...x) => { if (left-- === 0) throw new Error('disk full'); return run(...x); };
-  const next = { ...data, households: data.households.map((h) => ({ ...h, ward: 'Ward 9' })) };
+  const next = { ...data, households: data.households.map((h) => ({ ...h, ward: 'Ward 9' })), members: data.members.slice(1) };
   await assert.rejects(store.save(next));
   assert.deepEqual(await new SqlStore(db, fields).load(), plain(data));
   db.runAsync = run;
