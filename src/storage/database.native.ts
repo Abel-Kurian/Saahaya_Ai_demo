@@ -1,3 +1,4 @@
+import { requireOptionalNativeModule } from 'expo';
 import { SqlDatabase } from './sqlStore';
 
 interface SqliteModule {
@@ -5,6 +6,9 @@ interface SqliteModule {
 }
 
 function sqlite(): SqliteModule | null {
+  // Asked first, because loading the package without its native half stops the app with a red screen, and a
+  // try block does not catch that. It happens when Expo Go or a development build is older than the package.
+  if (!requireOptionalNativeModule('ExpoSQLite')) return null;
   try {
     return require('expo-sqlite') as SqliteModule;
   } catch {
