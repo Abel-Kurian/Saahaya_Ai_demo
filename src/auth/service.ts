@@ -52,7 +52,7 @@ function phoneDeps(): Omit<AuthDeps, 'now'> | null {
       for (let i = 0; i < count; i++) await store.setItemAsync(`${PART_KEY}.${slot}.${i}`, value.slice(i * PART_SIZE, (i + 1) * PART_SIZE));
       await store.setItemAsync(`${PART_KEY}.current`, `${slot}:${count}`);
     },
-    randomBytes: (n) => crypto.getRandomBytes(n),
+    randomBytes: (n) => crypto.getRandomValues(new Uint8Array(n)),
     iterations: PHONE_ITERATIONS,
     deriveKey: (password, salt, iterations) => pbkdf2Sha256(utf8(password), salt, iterations),
   };

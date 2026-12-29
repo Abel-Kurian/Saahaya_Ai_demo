@@ -14,7 +14,8 @@ interface SecureStoreModule {
   deleteItemAsync(key: string): Promise<void>;
 }
 interface CryptoModule {
-  getRandomBytes(count: number): Uint8Array;
+  /** Not getRandomBytes: in development that one can fall back to Math.random. */
+  getRandomValues(array: Uint8Array): Uint8Array;
 }
 interface PickedImage {
   canceled: boolean;
@@ -34,7 +35,7 @@ interface SharingModule {
 }
 interface CameraModule {
   CameraView: React.ComponentType<{ style?: object; barcodeScannerSettings?: { barcodeTypes: string[] }; onBarcodeScanned?: (r: { data: string }) => void }>;
-  useCameraPermissions(): [{ granted: boolean } | null, () => Promise<unknown>];
+  useCameraPermissions(): readonly [{ granted: boolean } | null, () => Promise<unknown>, ...unknown[]];
 }
 interface SafeAreaModule {
   SafeAreaProvider: React.ComponentType<{ children?: React.ReactNode }>;

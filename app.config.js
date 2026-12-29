@@ -6,7 +6,7 @@ const camera = 'Sahaaya reads certificates and family cards with the camera.';
 const plugins = [
   ['expo-image-picker', { photosPermission: 'Sahaaya reads a certificate from a photo you choose.', cameraPermission: camera, microphonePermission: false }],
   ['expo-camera', { cameraPermission: camera, microphonePermission: false, recordAudioAndroid: false }],
-  ['expo-secure-store', {}],
+  ['expo-secure-store', { faceIDPermission: false }],
 ];
 
 const installed = ([name]) => {
