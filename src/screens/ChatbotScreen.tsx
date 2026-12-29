@@ -1,246 +1,124 @@
-import React, { useState } from 'react';
-import {
-  KeyboardAvoidingView,
-  Platform,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TextInput,
-  View,
-} from 'react-native';
-import { SCHEMES_CATALOG } from '../data/schemesCatalog';
+import React, { useRef, useState } from 'react';
+import { KeyboardAvoidingView, Linking, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Button, Chips, Icon, Input, Text } from '../components/ui';
+import { allCareEvents } from '../engine/careSchedule';
 import { generateChatbotReply } from '../engine/chatbotEngine';
-import { evaluateMemberAllSchemes } from '../engine/eligibilityEngine';
-import { COLORS, sharedStyles } from '../theme';
-import {
-  Application,
-  ChatMessage,
-  EligibilityRule,
-  Household,
-  Language,
-  Member,
-  VaccinationRecord,
-} from '../types/models';
+import { activeRuleFor, evaluateMemberAllSchemes } from '../engine/eligibilityEngine';
+import { scopeData } from '../engine/permissions';
+import { addGrievance, newId } from '../store/actions';
+import { useStore } from '../store/AppStore';
+import { COLORS, RADIUS, TOUCH } from '../theme';
+import { ChatMessage } from '../types/models';
+import { useLanguage } from '../utils/i18n';
 
-interface ChatbotScreenProps {
-  language: Language;
-  selectedMember?: Member;
-  households: Household[];
-  rules: EligibilityRule[];
-  vaccinations: VaccinationRecord[];
-  applications: Application[];
-  onLogGrievanceFromChat: (text: string) => void;
-}
-
-const QUICK_PROMPTS = [
-  'Explain Widow Pension',
-  'LIFE Mission details',
-  'Why is member eligible?',
-  'Next vaccine due',
-  'SMS: VACCINE',
-  'Am I eligible for pension?',
-  'Suggest medicine for fever',
-  'Chest pain emergency',
-  'Complaint: Pension delayed',
-];
-
-export const ChatbotScreen: React.FC<ChatbotScreenProps> = ({
-  language,
-  selectedMember,
-  households,
-  rules,
-  vaccinations,
-  applications,
-  onLogGrievanceFromChat,
-}) => {
+export function ChatbotScreen() {
+  const { data, today, session, run } = useStore();
+  const { lang, tr } = useLanguage();
+  const [householdId, setHouseholdId] = useState<string>(session.householdId ?? data.households[0]?.id ?? '');
+  const [picking, setPicking] = useState(false);
+  const people = data.members.filter((m) => m.householdId === householdId);
+  const [memberId, setMemberId] = useState<string | undefined>(people[0]?.id);
   const [input, setInput] = useState('');
-  const [messages, setMessages] = useState<ChatMessage[]>([
-    {
-      id: 'msg_init',
-      sender: 'bot',
-      tag: 'DB-GROUNDED',
-      text:
-        language === 'ml'
-          ? 'നമസ്കാരം! ഞാൻ സഹായ AI അസിസ്റ്റന്റ്. പദ്ധതികൾ, രേഖകൾ, വാക്സിൻ തീയതികൾ എന്നിവ ഡാറ്റാബേസിൽ നിന്ന് പറഞ്ഞുതരാം. (അർഹത തീരുമാനിക്കുകയോ ചികിത്സ നിർദ്ദേശിക്കുകയോ ഇല്ല.)'
-          : 'Namaskaram! I am the constrained Sahaaya AI assistant (EN / മലയാളം). Ask me about any of the 19+ schemes, required documents, stored eligibility reasons, vaccine dates, or SMS keywords. I never decide eligibility or give medical advice.',
-      timestamp: '09:45',
-    },
-  ]);
+  const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const scroll = useRef<React.ComponentRef<typeof ScrollView>>(null);
 
-  const sendMessage = (textToSend?: string) => {
-    const query = (textToSend ?? input).trim();
-    if (!query) return;
+  const member = people.find((m) => m.id === memberId) ?? people[0];
+  const household = data.households.find((h) => h.id === householdId);
 
-    const nowTime = new Date().toTimeString().slice(0, 5);
-    const userMsg: ChatMessage = {
-      id: `usr_${Date.now()}`,
-      sender: 'user',
-      text: query,
-      timestamp: nowTime,
-    };
+  const prompts = [
+    tr('Explain Widow Pension', 'വിധവാ പെൻഷൻ എന്താണ്?'),
+    tr('Which schemes match?', 'ഏതൊക്കെ പദ്ധതി?'),
+    tr('Next vaccine due', 'അടുത്ത വാക്സിൻ'),
+    tr('Application status', 'അപേക്ഷയുടെ നില'),
+  ];
 
-    const selectedHh = households.find((h) => h.id === selectedMember?.householdId);
-    const storedResults =
-      selectedMember && selectedHh
-        ? evaluateMemberAllSchemes(selectedMember, selectedHh, SCHEMES_CATALOG, rules)
-        : [];
-
-    const reply = generateChatbotReply(query, {
-      language,
-      schemes: SCHEMES_CATALOG,
-      selectedMember,
-      selectedMemberResults: storedResults,
-      vaccinations,
-      applications,
-      onLogGrievance: onLogGrievanceFromChat,
+  const send = (raw?: string) => {
+    const text = (raw ?? input).trim();
+    if (!text) return;
+    // The engine gets this household's records only, whoever is signed in.
+    const one = scopeData(data, { role: 'CITIZEN', name: '', householdId });
+    const reply = generateChatbotReply(text, {
+      language: lang, schemes: data.schemes, household, householdMembers: one.members, member,
+      results: member && household ? evaluateMemberAllSchemes(member, household, data.schemes, data.rules, { today, householdMembers: one.members }) : [],
+      docsByScheme: Object.fromEntries(data.schemes.map((s) => [s.id, activeRuleFor(s.id, data.rules, today)?.docs ?? []])),
+      events: allCareEvents(one, today), applications: one.applications,
     });
-
-    const botMsg: ChatMessage = {
-      id: `bot_${Date.now() + 1}`,
-      sender: 'bot',
-      text: reply.text,
-      tag: reply.tag,
-      timestamp: nowTime,
-    };
-
-    setMessages((prev) => [...prev, userMsg, botMsg]);
-    if (!textToSend) setInput('');
+    if (reply.grievanceText && household) run((d, t) => addGrievance(d, t, { householdId: household.id, category: 'Delay', text: reply.grievanceText! }));
+    const time = new Date().toTimeString().slice(0, 5);
+    setMessages((m) => [...m, { id: newId('msg'), sender: 'user', text, timestamp: time }, { id: newId('msg'), sender: 'bot', text: reply.text, tag: reply.tag, timestamp: time }]);
+    if (!raw) setInput('');
+    setTimeout(() => scroll.current?.scrollToEnd({ animated: true }), 50);
   };
 
-  const getTagStyle = (tag?: ChatMessage['tag']) => {
-    switch (tag) {
-      case 'EMERGENCY-108':
-        return { bg: COLORS.dangerLight, fg: COLORS.danger };
-      case 'REFUSED-POLICY':
-        return { bg: COLORS.warningLight, fg: COLORS.warning };
-      case 'GRIEVANCE-LOGGED':
-        return { bg: COLORS.successLight, fg: COLORS.success };
-      case 'SMS-KEYWORD':
-        return { bg: COLORS.infoLight, fg: COLORS.info };
-      default:
-        return { bg: COLORS.primaryLight, fg: COLORS.primaryDark };
-    }
+  const changeHousehold = (id: string) => {
+    setHouseholdId(id);
+    setMemberId(data.members.find((m) => m.householdId === id)?.id);
+    // A new family must not see the last one's conversation.
+    setMessages([]);
+    setPicking(false);
   };
 
   return (
-    <KeyboardAvoidingView
-      style={styles.container}
-      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-    >
-      {/* Guardrail Strip */}
-      <View style={styles.guardrailBar}>
-        <Text style={styles.guardrailText}>
-          🛡️ Constrained Bot • Context: {selectedMember ? selectedMember.name : 'General'} • Emergency → 108
-        </Text>
+    <KeyboardAvoidingView style={{ flex: 1, backgroundColor: COLORS.bg }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+      <View style={styles.context}>
+        <View style={styles.inner}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+            <View style={{ flex: 1 }}>
+              <Text v="heading">{tr('Assistant', 'സഹായി')}</Text>
+              <Text v="small">{household ? tr(`Answering for ${member?.name}, ${household.headName}’s household`, `${household.headName} – കുടുംബം, ${member?.name}`) : ''}</Text>
+            </View>
+            {!session.householdId && <Button small kind="quiet" label={picking ? tr('Close', 'അടയ്ക്കുക') : tr('Change family', 'കുടുംബം മാറ്റുക')} onPress={() => setPicking(!picking)} />}
+          </View>
+          {picking && <Chips options={data.households.map((h) => ({ value: h.id, label: h.headName }))} value={householdId} onChange={changeHousehold} />}
+          {people.length > 1 && !picking && <Chips options={people.map((m) => ({ value: m.id, label: m.name }))} value={member?.id} onChange={setMemberId} />}
+        </View>
       </View>
 
-      {/* Quick Demo Chips */}
-      <ScrollView
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        style={styles.quickBar}
-        contentContainerStyle={{ paddingHorizontal: 12, alignItems: 'center' }}
-      >
-        {QUICK_PROMPTS.map((q) => (
-          <Pressable key={q} style={styles.quickChip} onPress={() => sendMessage(q)}>
-            <Text style={styles.quickChipText}>{q}</Text>
-          </Pressable>
-        ))}
+      <ScrollView ref={scroll} style={{ flex: 1 }} contentContainerStyle={styles.chat}>
+        <View style={styles.inner}>
+          <View style={styles.bot}>
+            <Text>{tr('Ask about schemes, documents, vaccine dates or an application. I answer from this family’s records. I can’t decide eligibility or give medical advice.', 'പദ്ധതികൾ, രേഖകൾ, വാക്സിൻ തീയതി, അപേക്ഷ എന്നിവയെക്കുറിച്ച് ചോദിക്കാം. ഈ കുടുംബത്തിന്റെ രേഖകളിൽ നിന്നാണ് ഉത്തരം. അർഹത തീരുമാനിക്കാനോ വൈദ്യോപദേശം നൽകാനോ കഴിയില്ല.')}</Text>
+          </View>
+          {messages.map((m) => {
+            const urgent = m.tag === 'EMERGENCY';
+            const line = m.text.includes('14416') ? '14416' : '108';
+            return (
+              <View key={m.id} style={m.sender === 'user' ? styles.user : [styles.bot, urgent && styles.urgent]}>
+                <Text selectable color={m.sender === 'user' ? '#FFFFFF' : urgent ? COLORS.danger : undefined}>{m.text}</Text>
+                {urgent && <View style={{ marginTop: 10 }}><Button kind="danger" icon="call" label={tr(`Call ${line}`, `${line} വിളിക്കുക`)} onPress={() => { Linking.openURL(`tel:${line}`).catch(() => undefined); }} /></View>}
+              </View>
+            );
+          })}
+        </View>
       </ScrollView>
 
-      {/* Messages */}
-      <ScrollView style={styles.chatArea} contentContainerStyle={{ padding: 12 }}>
-        {messages.map((m) => {
-          const isUser = m.sender === 'user';
-          const tagStyle = getTagStyle(m.tag);
-          return (
-            <View
-              key={m.id}
-              style={[styles.bubble, isUser ? styles.userBubble : styles.botBubble]}
-            >
-              {!isUser && m.tag && (
-                <View style={[sharedStyles.badge, { backgroundColor: tagStyle.bg, marginBottom: 4 }]}>
-                  <Text style={[sharedStyles.badgeText, { color: tagStyle.fg, fontSize: 10 }]}>
-                    {m.tag}
-                  </Text>
-                </View>
-              )}
-              <Text style={[styles.msgText, isUser && { color: '#FFFFFF' }]}>{m.text}</Text>
-              <Text style={[styles.timeText, isUser && { color: '#D1FAE5' }]}>{m.timestamp}</Text>
-            </View>
-          );
-        })}
-      </ScrollView>
-
-      {/* Input Row */}
-      <View style={styles.inputRow}>
-        <TextInput
-          style={[sharedStyles.input, { flex: 1, marginRight: 8 }]}
-          placeholder="Ask in English or മലയാളം..."
-          value={input}
-          onChangeText={setInput}
-          onSubmitEditing={() => sendMessage()}
-        />
-        <Pressable style={sharedStyles.primaryBtn} onPress={() => sendMessage()}>
-          <Text style={sharedStyles.primaryBtnText}>Send</Text>
-        </Pressable>
+      <View style={styles.composer}>
+        <View style={styles.inner}>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0 }} contentContainerStyle={{ gap: 8 }}>
+            {prompts.map((p) => (
+              <Pressable key={p} onPress={() => send(p)} accessibilityRole="button" style={styles.prompt}>
+                <Text style={{ fontSize: 14 }} color={COLORS.brand}>{p}</Text>
+              </Pressable>
+            ))}
+          </ScrollView>
+          <View style={{ flexDirection: 'row', gap: 8 }}>
+            <View style={{ flex: 1 }}><Input label={tr('Your question', 'നിങ്ങളുടെ ചോദ്യം')} placeholder={tr('Type a question', 'ചോദ്യം ടൈപ്പ് ചെയ്യുക')} value={input} onChange={setInput} onSubmit={() => send()} /></View>
+            <Pressable onPress={() => send()} accessibilityRole="button" accessibilityLabel={tr('Send', 'അയയ്ക്കുക')} style={styles.send}><Icon name="send" size={18} color="#FFFFFF" /></Pressable>
+          </View>
+        </View>
       </View>
     </KeyboardAvoidingView>
   );
-};
+}
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: COLORS.bg },
-  guardrailBar: {
-    backgroundColor: COLORS.primaryLight,
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderBottomWidth: 1,
-    borderBottomColor: COLORS.border,
-  },
-  guardrailText: { fontSize: 11, fontWeight: '700', color: COLORS.primaryDark },
-  quickBar: {
-    maxHeight: 46,
-    backgroundColor: '#FFFFFF',
-    borderBottomWidth: 1,
-    borderBottomColor: COLORS.border,
-  },
-  quickChip: {
-    backgroundColor: '#F3F4F6',
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: 999,
-    marginRight: 6,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-  },
-  quickChipText: { fontSize: 11, fontWeight: '600', color: COLORS.text },
-  chatArea: { flex: 1 },
-  bubble: {
-    maxWidth: '86%',
-    padding: 10,
-    borderRadius: 12,
-    marginBottom: 10,
-  },
-  userBubble: {
-    alignSelf: 'flex-end',
-    backgroundColor: COLORS.primary,
-  },
-  botBubble: {
-    alignSelf: 'flex-start',
-    backgroundColor: '#FFFFFF',
-    borderWidth: 1,
-    borderColor: COLORS.border,
-  },
-  msgText: { fontSize: 13, color: COLORS.text, lineHeight: 19 },
-  timeText: { fontSize: 10, color: COLORS.textLight, marginTop: 4, alignSelf: 'flex-end' },
-  inputRow: {
-    flexDirection: 'row',
-    padding: 10,
-    backgroundColor: '#FFFFFF',
-    borderTopWidth: 1,
-    borderTopColor: COLORS.border,
-    alignItems: 'center',
-  },
+  context: { backgroundColor: COLORS.surface, borderBottomWidth: 1, borderBottomColor: COLORS.line, paddingHorizontal: 16, paddingVertical: 12, alignItems: 'center' },
+  inner: { width: '100%', maxWidth: 760, gap: 10 },
+  chat: { padding: 16, alignItems: 'center' },
+  bot: { alignSelf: 'flex-start', maxWidth: '88%', backgroundColor: COLORS.surface, borderWidth: 1, borderColor: COLORS.line, borderRadius: 14, borderBottomLeftRadius: 4, padding: 14 },
+  urgent: { backgroundColor: COLORS.dangerTint, borderColor: COLORS.danger },
+  user: { alignSelf: 'flex-end', maxWidth: '80%', backgroundColor: COLORS.brand, borderRadius: 14, borderBottomRightRadius: 4, paddingHorizontal: 14, paddingVertical: 10 },
+  composer: { backgroundColor: COLORS.surface, borderTopWidth: 1, borderTopColor: COLORS.line, padding: 12, alignItems: 'center' },
+  prompt: { minHeight: 38, justifyContent: 'center', paddingHorizontal: 14, borderRadius: RADIUS.pill, backgroundColor: COLORS.brandTint },
+  send: { width: TOUCH, height: TOUCH, borderRadius: RADIUS.sm + 2, backgroundColor: COLORS.brand, alignItems: 'center', justifyContent: 'center' },
 });

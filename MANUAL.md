@@ -1,70 +1,70 @@
-# Sahaaya AI — Quick Demo Manual
+# Demo manual
 
-A brief guide for launching and demonstrating the **Sahaaya AI** React Native (Expo) prototype on mobile (Expo Go SDK 58) or web.
+About 10 minutes. Follow the order of slide 52.
 
----
-
-## 1. Starting the App
-
-Open PowerShell in the project folder:
+## Before you present
 
 ```powershell
 cd C:\Users\PRO\.gemini\antigravity\scratch\sahaaya-ai-demo
+npm run web
 ```
 
-- **Mobile (Recommended over any network / firewall):**
-  ```powershell
-  npm run tunnel
-  ```
-  Wait for `Tunnel ready`, then in **Expo Go** on your phone tap **Enter URL manually** (or scan the QR code) using the `exps://...exp.direct` tunnel URL (or `exp://<your-PC-IP>:8081` if on the same Wi-Fi).
-- **Web Browser:**
-  ```powershell
-  npm run web
-  ```
+For a phone, use `npm run tunnel` and scan the code in Expo Go. In **Settings**, choose **Reset demo data** so everything starts clean. Demo dates are set from today, so something is always due.
 
----
+## 1. The ASHA worker's day
 
-## 2. Top Control Bar (Always Visible)
+Continue as **ASHA worker**. **Today** lists households by urgency. Point out Omana Kuttan: a late visit, a refill, schemes and an open question, all in one visit.
 
-- **Role Switcher (`Role: ASHA | HI | ADMIN | CITIZEN`)**: Tap to switch between ASHA Worker, Health Inspector, Panchayat Admin, and Citizen views.
-- **Language Toggle (`EN | മല`)**: Switch the interface, scheme names, and chatbot replies between **English** and **Malayalam (മലയാളം)**.
-- **Offline / Online Toggle (`ONLINE` / `OFFLINE (SQLite+Outbox)`)**: Tap to simulate working without mobile signal; offline changes increment `Pending`, and tapping **Sync Now** when back online runs batch sync and records an audit entry.
+## 2. Register a household offline
 
----
+1. **Settings**, then **Go offline**.
+2. **Households**, then **Register household**. Press Continue on the empty form to show the checks.
+3. Fill the three steps. Leave some answers as **Not asked**.
+4. The new household opens with the questions still to ask. Answer them and watch schemes appear.
+5. Back in **Settings**, go online and choose **Simulate sync**. Say that this part is simulated.
 
-## 3. 6-Step Live Demo Walkthrough
+## 3. Schemes, with reasons
 
-### Step 1 — Offline Household Registration & Sync (`Households` tab)
-1. Tap the green **ONLINE** pill in the header to switch to **OFFLINE (SQLite+Outbox)**.
-2. Tap **+ Register Household**, enter household/member details (Aadhaar last 4 digits only, with consent toggles), and tap **Save Offline (Outbox)**.
-3. Notice `Pending: 1` and the `OUTBOX PENDING` badge on the household card.
-4. Switch back to **ONLINE** and tap **Sync Now** to flush the outbox.
+1. Open **Lakshmi Amma**. Open the old age pension to show the rules checked, the documents and why it is placed first. Her income certificate has expired.
+2. Choose **See schemes that don't match, and why**.
+3. Open **Rajan K.**, then **Sindhu Rajan**. She meets the rules for Sthree Suraksha, but it is on hold, so she cannot apply.
+4. **Card or SMS** shows the card for families without a smartphone.
 
-### Step 2 — Deterministic Scheme Eligibility, Hybrid ML Ranking & Printed Card (`Households` tab)
-1. Tap any member chip (e.g., **Lakshmi Amma** or **Fathima Beevi**) to evaluate all **19 Kerala & Central schemes**.
-2. Inspect **ELIGIBLE**, **MISSING INFO**, or **NOT ELIGIBLE** badges along with matched/excluded rule reasons, rule version, and held vs. required documents.
-3. Toggle between **Hybrid ML Rank (RF+GB+NN)** and **Rules Value** to see the Stage-2 trained ensemble priority %, `RF / GB / NN` sub-scores, and explainable feature drivers (`income × region × caste`, benefit value, document readiness).
-4. Tap **SMS / Printed Card** to preview the paper/SMS summary for citizens without smartphones.
-5. Tap **Start Application →** on any eligible scheme to move it to the tracker.
+## 4. Applications and certificates
 
-### Step 3 — Application Lifecycle & Document OCR (`Track & OCR` tab)
-1. Tap **Advance Status** on an application to step it through `recommended → applied → verified → sanctioned → paid`.
-2. Tap **Scan / OCR Document** to test on-device certificate extraction (Kerala Ration Card, Income Certificate, or UDID Disability Certificate) and tap **Confirm & Auto-Fill** to update the member's verified documents and facts.
+1. **Applications**: LIFE Mission has been stuck for 75 days and needs documents.
+2. **Read a certificate**, choose Rajan K. and the income certificate sample. The app warns that the name does not match.
+3. Change to Lakshmi Amma, tick the confirmation and save. The expired income certificate clears.
 
-### Step 4 — Vaccination Escalation & Chronic Care (`Care & Alerts` tab)
-1. In **Vaccines**, inspect `Scheduled / Due / Overdue / Escalated` doses (`L1 Parent SMS → L2 ASHA +3d → L3 Health Inspector +7d`).
-2. Tap **Run Daily Scheduler (+1 Day)** to simulate overdue escalation, or **✓ Mark Dose Given** to close the reminder chain.
-3. Switch to **Maternal & Elderly** to log ANC visits and BP/Diabetes readings, or **SMS & Alerts** to inspect the alert log.
+## 5. Reminders and escalation
 
-### Step 5 — Constrained Malayalam / English Chatbot (`Sahaaya Chat` tab)
-Tap any quick-prompt chip or type in English/Malayalam:
-- **DB-Grounded**: `"Explain Widow Pension"`, `"Why is member eligible?"`, `"Next vaccine due"`, or `"SMS: VACCINE"`.
-- **Policy Refusal (`REFUSED-POLICY`)**: `"Am I eligible for pension?"` or `"Suggest medicine for fever"`.
-- **Emergency Guardrail (`EMERGENCY-108`)**: `"Chest pain emergency"` → immediately instructs calling **108**.
-- **Grievance Logging (`GRIEVANCE-LOGGED`)**: `"Complaint: Pension delayed"` → logs directly into the grievance tracker.
+1. **Care** shows Meera's nine-month vaccines, five days late.
+2. Press **Next day** twice. At seven days they turn red and reach the Health Inspector.
+3. **Mark as given** on one, then open **Reminders sent** to show its chain closed.
+4. Switch role to **Health Inspector** to show the same list from the other side.
 
-### Step 6 — Ward Analytics, ML Model Card, Rule Editor & Scheme Alerts (`Ward & Rules` tab)
-1. In **Ward Analytics**, review household totals, eligible-vs-applied-vs-paid uptake bars, ward workload, and the **Sahaaya-Hybrid-Ranker-v1** evaluation card (`Rules Baseline` vs `RF`, `GB`, `MLP-16`, and `Hybrid Ensemble`).
-2. In **No-Code Rule Editor**, pick a scheme (e.g., IGNOAPS), lower the age threshold (e.g., `50`), tap **Test Rule on Households**, and then **Publish & Re-check Households** to generate a **Scheme-Change Alert** for newly eligible members.
-3. In **Grievances**, submit or advance complaints (`Open → Assigned → Resolved`) and inspect the **Security Audit Log**.
-4. Tap **↺ Reset Demo Data to Initial Seed** in **Ward Analytics** anytime before presenting to restore the clean initial dataset.
+## 6. Assistant
+
+Continue as **Citizen**, then **Assistant**:
+
+| Type | Expect |
+| :--- | :--- |
+| Explain Widow Pension | Amount, documents, where to apply |
+| Am I eligible for widow pension? | Declines to decide |
+| Suggest medicine for fever | Declines, points to the health centre |
+| My father has chest pain | Call 108, with a button |
+| Complaint: scholarship is late | Files a grievance |
+
+## 7. Panchayat: change a rule
+
+1. Continue as **Panchayat admin**. **Overview** shows scheme gaps with no names.
+2. **Schemes & rules**, old age pension. Change age 60 to 50. The panel shows who gains and who loses before anything is saved.
+3. **Publish**. Every household is re-checked.
+4. Switch to **ASHA worker**. If someone in Ward 4 became eligible, **Today** shows their name.
+5. **Settings** as admin shows the audit log and the ranking model's test results.
+
+## Questions to expect
+
+- **Is the AI deciding who gets benefits?** No. Written rules decide. The model only orders schemes that already passed.
+- **How accurate is the model?** On invented families, its first suggestion is right 81% of the time against 75.5% for rules alone. It has not been tested on real families.
+- **Does it send SMS?** Not yet. That needs a registered gateway.

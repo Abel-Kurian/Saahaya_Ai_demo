@@ -1,19 +1,31 @@
 /**
- * Sahaaya AI — Hybrid ML Scheme Ranking Trainer (Slide 14 Architecture)
+ * Trains the second-stage ranker: Random Forest + Gradient Boosting + a small neural network.
  *
- * Implements the 3-model Hybrid Ensemble from Literature Survey [3]:
- *   1. Random Forest (Bootstrap CART Trees)
- *   2. Gradient Boosted Trees (Log-Loss Friedman GBDT)
- *   3. Neural Network (2-Layer MLP with ReLU + Sigmoid, trained via Adam)
+ * The rules engine always decides eligibility first. This model only orders the schemes that passed.
  *
- * Stage 1 (Deterministic Rules Engine) ALWAYS filters eligibility first.
- * Stage 2 (This Hybrid ML Ranker) ranks eligible / missing-info schemes by
- * household uptake urgency & benefit relevance using one-hot, scaled, and
- * income x region x caste interaction features.
+ * How the data is made (all of it is synthetic):
+ *   1. Invent realistic people and households.
+ *   2. Run the app's own rules engine on them, so training pairs are the pairs the app will really see.
+ *   3. Simulate whether the household followed the scheme up. This is a coin toss weighted by a hidden
+ *      preference formula, so even a perfect model cannot reach 100%.
+ *   4. Split by person, never by row, so no one appears in both training and test.
+ *
+ * The scores show that the pipeline can learn a preference. They say nothing about real families until
+ * the model is retrained on consented pilot data.
+ *
+ * Run with: npm run train-ml
  */
 
 const fs = require('node:fs');
 const path = require('node:path');
+const build = path.join(__dirname, '..', '.build');
+const { SCHEMES_CATALOG, DEFAULT_RULES } = require(path.join(build, 'data/schemesCatalog.js'));
+const { evaluateRuleForMember, activeRuleFor } = require(path.join(build, 'engine/eligibilityEngine.js'));
+const { extractFeatures, FEATURE_NAMES } = require(path.join(build, 'engine/rankerFeatures.js'));
+const { HOLDABLE_DOCS } = require(path.join(build, 'engine/documents.js'));
+
+// Fixed so that a rerun gives the same people and the same model.
+const TODAY = '2026-12-29';
 
 // Deterministic PRNG (Mulberry32) for reproducible synthetic training & evaluation
 function createRng(seed = 202612) {
@@ -27,146 +39,105 @@ function createRng(seed = 202612) {
   };
 }
 
-const FEATURE_NAMES = [
-  'age',
-  'monthlyIncome',
-  'landCents',
-  'disabilityPct',
-  'monthlyValueInr',
-  'urgency',
-  'docReadinessRatio',
-  'matchedReasonRatio',
-  'isMissingInfo',
-  'isBedridden',
-  'isPregnant',
-  'isWidowedOrDeserted',
-  'hasLpg',
-  'hasPmJaySecc',
-  'income_BPL',
-  'income_LOW',
-  'income_MIDDLE',
-  'area_rural',
-  'caste_SC',
-  'caste_ST',
-  'caste_OBC',
-  'ration_priority_AAY_PHH',
-  // Slide 14 explicit interaction features: income x region x caste & readiness
-  'ix_lowIncome_rural_scSt',
-  'ix_lowIncome_urban',
-  'ix_vulnerable_highBenefit',
-  'ix_docReady_highBenefit',
-];
-
 function sigmoid(x) {
   if (x > 20) return 1;
   if (x < -20) return 0;
   return 1 / (1 + Math.exp(-x));
 }
 
-function generateSyntheticDataset(nSamples = 3600) {
-  const rng = createRng(42026);
-  const incomeBands = ['BPL', 'LOW', 'MIDDLE', 'HIGH'];
-  const areas = ['rural', 'urban'];
-  const castes = ['SC', 'ST', 'OBC', 'GENERAL'];
-  const rations = ['AAY', 'PHH', 'BLUE', 'WHITE'];
 
-  const rows = [];
-  for (let i = 0; i < nSamples; i++) {
-    const age = Math.floor(rng() * 85);
-    const incomeBand = incomeBands[Math.floor(rng() * 3.3)]; // mostly BPL/LOW/MIDDLE
-    const monthlyIncome =
-      incomeBand === 'BPL'
-        ? Math.floor(rng() * 3000)
-        : incomeBand === 'LOW'
-        ? 3000 + Math.floor(rng() * 9000)
-        : 12000 + Math.floor(rng() * 20000);
-    const areaType = areas[rng() < 0.72 ? 0 : 1];
-    const caste = castes[Math.floor(rng() * castes.length)];
-    const ration =
-      incomeBand === 'BPL'
-        ? rng() < 0.5
-          ? 'AAY'
-          : 'PHH'
-        : incomeBand === 'LOW'
-        ? rng() < 0.6
-          ? 'PHH'
-          : 'BLUE'
-        : 'WHITE';
-    const landCents = rng() < 0.35 ? 0 : Math.floor(rng() * 60);
-    const disabilityPct = rng() < 0.14 ? 40 + Math.floor(rng() * 55) : 0;
-    const isBedridden = disabilityPct >= 70 && rng() < 0.5 ? 1 : 0;
-    const isPregnant = age >= 19 && age <= 38 && rng() < 0.15 ? 1 : 0;
-    const isWidowedOrDeserted = age >= 35 && rng() < 0.22 ? 1 : 0;
-    const hasLpg = incomeBand === 'BPL' && rng() < 0.45 ? 0 : 1;
-    const hasPmJaySecc = incomeBand === 'BPL' || ration === 'PHH' ? (rng() < 0.8 ? 1 : 0) : 0;
+// ---------------- Synthetic people, scored by the real rules engine ----------------
+function makePerson(rng, i) {
+  const pick = (xs) => xs[Math.floor(rng() * xs.length)];
+  const chance = (p) => rng() < p;
+  const incomeBand = rng() < 0.32 ? 'BPL' : rng() < 0.6 ? 'LOW' : rng() < 0.85 ? 'MIDDLE' : 'HIGH';
+  const rationCardType =
+    incomeBand === 'BPL' ? (chance(0.5) ? 'AAY' : 'PHH') : incomeBand === 'LOW' ? (chance(0.55) ? 'PHH' : 'BLUE') : chance(0.4) ? 'BLUE' : 'WHITE';
+  const landless = chance(incomeBand === 'BPL' ? 0.45 : 0.12);
+  const household = {
+    id: `h${i}`,
+    areaType: chance(0.7) ? 'rural' : 'urban',
+    rationCardType,
+    incomeBand,
+    landCents: chance(0.06) ? undefined : landless ? 0 : 1 + Math.floor(rng() * 60),
+    houseType: incomeBand === 'BPL' ? pick(['homeless', 'kacha', 'semi_pucca']) : pick(['semi_pucca', 'pucca', 'pucca']),
+    hasLpg: chance(0.05) ? undefined : !(incomeBand === 'BPL' && chance(0.45)),
+    hasPmJaySecc: chance(0.08) ? undefined : chance(incomeBand === 'BPL' ? 0.75 : incomeBand === 'LOW' ? 0.4 : 0.05),
+  };
+  const age = Math.floor(rng() * 86);
+  const gender = chance(0.55) ? 'female' : 'male';
+  const adult = age >= 18;
+  const isStudying = (age >= 5 && age < 18) || (age >= 18 && age < 24 && chance(0.6));
+  const maritalStatus = !adult ? 'single' : age > 45 && chance(gender === 'female' ? 0.38 : 0.1) ? 'widowed' : chance(0.13) ? 'unmarried' : chance(0.04) ? 'deserted' : 'married';
+  const disabilityPct = chance(0.12) ? 40 + 5 * Math.floor(rng() * 12) : 0;
+  const isBedridden = (disabilityPct >= 70 && chance(0.4)) || (age > 72 && chance(0.12));
+  const occupation = !adult ? (age >= 5 ? 'student' : 'none') : isStudying ? 'student' : chance(0.03) ? 'govt_employee' : pick(['farmer', 'agri_worker', 'unorganised', 'unemployed', gender === 'female' ? 'homemaker' : 'unorganised']);
+  const isPregnant = gender === 'female' && age >= 19 && age <= 40 && chance(0.16);
+  const unknown = (v, p = 0.08) => (chance(p) ? undefined : v);
+  const member = {
+    id: `p${i}`,
+    householdId: household.id,
+    dob: `${2026 - age}-06-15`,
+    gender,
+    maritalStatus,
+    casteCategory: pick(['SC', 'ST', 'OBC', 'OBC', 'GENERAL']),
+    occupation,
+    monthlyIncome: unknown(!adult || ['homemaker', 'student', 'unemployed'].includes(occupation) ? 0 : incomeBand === 'BPL' ? 500 * Math.floor(rng() * 8) : incomeBand === 'LOW' ? 4000 + 500 * Math.floor(rng() * 16) : 15000 + 1000 * Math.floor(rng() * 25)),
+    isTaxPayer: unknown(incomeBand === 'HIGH'),
+    hasEpfEsi: unknown(occupation === 'govt_employee' || chance(0.1)),
+    hasServicePension: unknown(age > 60 && chance(0.06)),
+    onOtherPension: unknown(age > 50 && chance(0.25)),
+    disabilityPct,
+    isBedridden,
+    carerName: isBedridden && chance(0.8) ? 'Carer' : undefined,
+    isPregnant,
+    livingChildrenCount: isPregnant ? unknown(Math.floor(rng() * 3)) : 0,
+    institutionalDeliveryPlanned: isPregnant ? unknown(true) : false,
+    isStudying,
+    educationLevel: isStudying ? unknown(age < 16 ? 'school' : age < 18 ? 'higher_secondary' : 'degree') : undefined,
+    documents: [],
+  };
+  const diligence = 0.15 + rng() * 0.75;
+  member.documents = HOLDABLE_DOCS.filter((d) => chance(d.startsWith('Aadhaar') || d.startsWith('Ration') ? 0.92 : diligence)).map((type) => ({ type, source: 'seen', addedOn: TODAY }));
+  return { member, household };
+}
 
-    // Candidate scheme properties (filtered by Stage 1 rules as eligible or missing_info)
-    const monthlyValueInr = [400, 500, 600, 833, 1000, 1200, 1600, 3000][Math.floor(rng() * 8)];
-    const urgency = [1, 2, 3][Math.floor(rng() * 3)];
-    const docReadinessRatio = Math.round(rng() * 4) / 4; // 0, 0.25, 0.5, 0.75, 1.0
-    const matchedReasonRatio = 0.5 + rng() * 0.5;
-    const isMissingInfo = rng() < 0.18 ? 1 : 0;
+/** The hidden preference the model has to discover. The app never uses this formula. */
+function followUpChance(member, household, result, rule) {
+  const value = result.scheme.monthlyValueInr;
+  const held = result.docsRequired.length ? result.docsHeld.length / result.docsRequired.length : 1;
+  const missingDocs = result.docsRequired.length - result.docsHeld.length;
+  const age = 2026 - Number(member.dob.slice(0, 4));
+  const vulnerable = member.isBedridden || member.disabilityPct >= 40 || member.isPregnant || ['widowed', 'deserted'].includes(member.maritalStatus) || age >= 65;
+  const poor = household.incomeBand === 'BPL';
+  let u = -2.3 + 0.9 * Math.log(1 + value / 400) + 0.55 * (rule.urgency - 2);
+  u += 1.5 * held * held - 0.35 * Math.max(0, missingDocs - 1);
+  if (result.outcome === 'missing_info') u -= 1.1;
+  if (vulnerable && value >= 1000) u += 0.8;
+  if (vulnerable && rule.urgency === 3) u += 0.45;
+  if (poor && value >= 1000) u += 0.5;
+  if (missingDocs === 0) u += 0.6; // ready to submit today
+  if (value >= 2500 && missingDocs >= 2) u -= 1.0; // big schemes stall on paperwork
+  return sigmoid(u);
+}
 
-    const isLowInc = incomeBand === 'BPL' || incomeBand === 'LOW' ? 1 : 0;
-    const isRural = areaType === 'rural' ? 1 : 0;
-    const isScSt = caste === 'SC' || caste === 'ST' ? 1 : 0;
-    const isPriorityRation = ration === 'AAY' || ration === 'PHH' ? 1 : 0;
-    const isVulnerable =
-      isBedridden || disabilityPct >= 40 || isPregnant || isWidowedOrDeserted || age >= 65 ? 1 : 0;
-
-    const x = [
-      age,
-      monthlyIncome,
-      landCents,
-      disabilityPct,
-      monthlyValueInr,
-      urgency,
-      docReadinessRatio,
-      matchedReasonRatio,
-      isMissingInfo,
-      isBedridden,
-      isPregnant,
-      isWidowedOrDeserted,
-      hasLpg,
-      hasPmJaySecc,
-      incomeBand === 'BPL' ? 1 : 0,
-      incomeBand === 'LOW' ? 1 : 0,
-      incomeBand === 'MIDDLE' ? 1 : 0,
-      isRural,
-      caste === 'SC' ? 1 : 0,
-      caste === 'ST' ? 1 : 0,
-      caste === 'OBC' ? 1 : 0,
-      isPriorityRation,
-      isLowInc * isRural * isScSt,
-      isLowInc * (1 - isRural),
-      isVulnerable * (monthlyValueInr >= 1000 ? 1 : 0),
-      (docReadinessRatio >= 0.5 ? 1 : 0) * (monthlyValueInr >= 1000 ? 1 : 0),
-    ];
-
-    // Ground-truth latent priority / uptake utility model (non-linear + interaction terms)
-    const latent =
-      -2.55 +
-      0.85 * (monthlyValueInr >= 1200 ? 1 : 0) +
-      0.45 * (monthlyValueInr / 1500) +
-      0.65 * (urgency - 1.5) +
-      1.15 * docReadinessRatio +
-      0.65 * matchedReasonRatio -
-      1.35 * isMissingInfo +
-      0.75 * (incomeBand === 'BPL' ? 1 : 0) +
-      0.35 * (incomeBand === 'LOW' ? 1 : 0) +
-      0.85 * (isLowInc * isRural * isScSt) +
-      0.65 * (isVulnerable * (monthlyValueInr >= 1000 ? 1 : 0)) +
-      0.55 * ((docReadinessRatio >= 0.5 ? 1 : 0) * (monthlyValueInr >= 1000 ? 1 : 0)) +
-      0.35 * isPriorityRation +
-      0.4 * (age >= 60 ? 1 : 0) -
-      0.25 * (landCents > 25 ? 1 : 0) +
-      (rng() - 0.5) * 0.55; // realistic field noise
-
-    const prob = sigmoid(latent);
-    const label = prob >= 0.5 ? 1 : 0;
-    rows.push({ x, y: label, monthlyValueInr, urgency, isMissingInfo });
+function makeGroups(count, seed) {
+  const rng = createRng(seed);
+  const groups = [];
+  for (let i = 0; groups.length < count; i++) {
+    const { member, household } = makePerson(rng, i);
+    const rows = [];
+    for (const scheme of SCHEMES_CATALOG) {
+      const rule = activeRuleFor(scheme.id, DEFAULT_RULES, TODAY);
+      if (!rule || scheme.availability !== 'open') continue;
+      const result = evaluateRuleForMember(member, household, scheme, rule, { today: TODAY });
+      if (result.outcome === 'not_eligible') continue;
+      const p = followUpChance(member, household, result, rule);
+      rows.push({ x: extractFeatures(member, household, result, rule, TODAY), p, y: rng() < p ? 1 : 0, baseline: result.score });
+    }
+    if (rows.length >= 2) groups.push(rows); // nothing to order with fewer
   }
-  return rows;
+  return groups;
 }
 
 // Compute z-score standardization params from training split only
@@ -533,119 +504,144 @@ function predictMLP(mlp, x) {
   return sigmoid(z2);
 }
 
-// ---------------- Evaluation Metrics ----------------
-function computeMetrics(probs, ys) {
-  let tp = 0, fp = 0, tn = 0, fn = 0;
-  for (let i = 0; i < ys.length; i++) {
-    const pred = probs[i] >= 0.5 ? 1 : 0;
-    if (pred === 1 && ys[i] === 1) tp++;
-    else if (pred === 1 && ys[i] === 0) fp++;
-    else if (pred === 0 && ys[i] === 0) tn++;
-    else fn++;
+// ---------------- Evaluation ----------------
+function auc(scores, ys) {
+  const order = scores.map((s, i) => [s, ys[i]]).sort((a, b) => a[0] - b[0]);
+  let rankSum = 0;
+  for (let i = 0; i < order.length; ) {
+    let j = i;
+    while (j < order.length && order[j][0] === order[i][0]) j++;
+    const rank = (i + 1 + j) / 2; // ties share the average rank
+    for (let k = i; k < j; k++) if (order[k][1]) rankSum += rank;
+    i = j;
   }
-  const accuracy = (tp + tn) / ys.length;
-  const precision = tp / Math.max(1, tp + fp);
-  const recall = tp / Math.max(1, tp + fn);
-  const f1 = (2 * precision * recall) / Math.max(1e-9, precision + recall);
+  const pos = ys.reduce((a, b) => a + b, 0);
+  return (rankSum - (pos * (pos + 1)) / 2) / (pos * (ys.length - pos));
+}
 
-  // ROC-AUC via trapezoidal rule
-  const pairs = probs.map((p, i) => ({ p, y: ys[i] })).sort((a, b) => b.p - a.p);
-  const posTotal = ys.filter((y) => y === 1).length || 1;
-  const negTotal = ys.length - posTotal || 1;
-  let tpCum = 0, fpCum = 0, prevTpr = 0, prevFpr = 0, auc = 0;
-  for (const item of pairs) {
-    if (item.y === 1) tpCum++;
-    else fpCum++;
-    const tpr = tpCum / posTotal;
-    const fpr = fpCum / negTotal;
-    auc += ((fpr - prevFpr) * (tpr + prevTpr)) / 2;
-    prevTpr = tpr;
-    prevFpr = fpr;
-  }
+function logLoss(ps, ys) {
+  return -ps.reduce((s, p, i) => s + Math.log(Math.min(1 - 1e-6, Math.max(1e-6, ys[i] ? p : 1 - p))), 0) / ps.length;
+}
 
+/** NDCG@3 for each person who followed up at least one scheme. */
+function ndcgPerPerson(groups, score) {
+  const gain = (rows) => rows.slice(0, 3).reduce((s, r, i) => s + r.y / Math.log2(i + 2), 0);
+  return groups
+    .filter((g) => g.some((r) => r.y))
+    .map((g) => gain([...g].sort((a, b) => score(b) - score(a))) / gain([...g].sort((a, b) => b.y - a.y)));
+}
+
+const mean = (xs) => xs.reduce((a, b) => a + b, 0) / xs.length;
+
+function report(groups, score, isProbability = true) {
+  const rows = groups.flat();
+  const ys = rows.map((r) => r.y);
+  const scores = rows.map(score);
+  const top = groups.map((g) => g.reduce((best, r) => (score(r) > score(best) ? r : best)).y);
+  const round = (v, d = 3) => Number(v.toFixed(d));
   return {
-    accuracy: Number((accuracy * 100).toFixed(2)),
-    precision: Number((precision * 100).toFixed(2)),
-    recall: Number((recall * 100).toFixed(2)),
-    f1: Number((f1 * 100).toFixed(2)),
-    rocAuc: Number(auc.toFixed(4)),
+    ndcg3: round(mean(ndcgPerPerson(groups, score))),
+    top1: round(mean(top)),
+    rocAuc: round(auc(scores, ys)),
+    logLoss: isProbability ? round(logLoss(scores, ys)) : null,
   };
 }
 
 function main() {
+  // The test group is large because the differences between orderings are small.
+  const nTrain = 3000;
+  const nVal = 1000;
+  const groups = makeGroups(nTrain + nVal + 5000, 42026);
+  const train = groups.slice(0, nTrain);
+  const val = groups.slice(nTrain, nTrain + nVal);
+  const test = groups.slice(nTrain + nVal);
+
+  const scaler = fitScaler(train.flat().map((r) => r.x));
+  for (const row of groups.flat()) [row.z] = transformX([row.x], scaler);
+  const X = train.flat().map((r) => r.z);
+  const y = train.flat().map((r) => r.y);
+  console.log(`${train.length} people (${X.length} person-scheme pairs) to train, ${val.length} to tune, ${test.length} to test.`);
+
   const rng = createRng(98765);
-  const dataset = generateSyntheticDataset(3600);
-  const splitIdx = Math.floor(dataset.length * 0.8);
-  const trainRows = dataset.slice(0, splitIdx);
-  const testRows = dataset.slice(splitIdx);
+  const rfTrees = trainRandomForest(X, y, 40, 7, rng);
 
-  const rawTrainX = trainRows.map((r) => r.x);
-  const trainY = trainRows.map((r) => r.y);
-  const rawTestX = testRows.map((r) => r.x);
-  const testY = testRows.map((r) => r.y);
+  // Stop boosting and pick the network's training length where the tuning set says to, not by hand.
+  const valRows = val.flat();
+  const valY = valRows.map((r) => r.y);
+  const boosted = trainGradientBoosting(X, y, 80, 0.08, 3);
+  let bestGb = null;
+  for (let n = 10; n <= 80; n += 10) {
+    const gb = { ...boosted, trees: boosted.trees.slice(0, n) };
+    const loss = logLoss(valRows.map((r) => predictGB(gb, r.z)), valY);
+    if (!bestGb || loss < bestGb.loss) bestGb = { gb, loss, n };
+  }
+  let bestNn = null;
+  for (const epochs of [6, 12, 24, 40]) {
+    const nn = trainMLP(X, y, 12, epochs, 0.006, createRng(777));
+    const loss = logLoss(valRows.map((r) => predictMLP(nn, r.z)), valY);
+    if (!bestNn || loss < bestNn.loss) bestNn = { nn, loss, epochs };
+  }
+  const gbModel = bestGb.gb;
+  const mlpModel = bestNn.nn;
 
-  const scaler = fitScaler(rawTrainX);
-  const trainX = transformX(rawTrainX, scaler);
-  const testX = transformX(rawTestX, scaler);
+  for (const row of [...valRows, ...test.flat()]) {
+    row.rf = predictRF(rfTrees, row.z);
+    row.gb = predictGB(gbModel, row.z);
+    row.nn = predictMLP(mlpModel, row.z);
+  }
 
-  console.log(`Training Hybrid ML Ranker on ${trainX.length} samples, testing on ${testX.length} held-out samples...`);
-
-  const rfTrees = trainRandomForest(trainX, trainY, 20, 7, rng);
-  const gbModel = trainGradientBoosting(trainX, trainY, 30, 0.16, 3);
-  const mlpModel = trainMLP(trainX, trainY, 16, 75, 0.015, rng);
-
-  // Rules-only baseline (heuristic benefit + urgency + not missing)
-  const rulesBaselineProbs = testRows.map((r) =>
-    r.isMissingInfo === 0 && r.monthlyValueInr >= 1000 && r.urgency >= 2 ? 0.75 : 0.35
-  );
-  const rfProbs = testX.map((x) => predictRF(rfTrees, x));
-  const gbProbs = testX.map((x) => predictGB(gbModel, x));
-  const nnProbs = testX.map((x) => predictMLP(mlpModel, x));
-
-  const weights = { rf: 0.3, gb: 0.35, nn: 0.35 };
-  const ensembleProbs = testX.map(
-    (_, i) => weights.rf * rfProbs[i] + weights.gb * gbProbs[i] + weights.nn * nnProbs[i]
-  );
+  let weights = null;
+  for (let a = 0; a <= 20; a++) {
+    for (let b = 0; a + b <= 20; b++) {
+      const w = { rf: a / 20, gb: b / 20, nn: Number((1 - a / 20 - b / 20).toFixed(2)) };
+      const loss = logLoss(valRows.map((r) => w.rf * r.rf + w.gb * r.gb + w.nn * r.nn), valY);
+      if (!weights || loss < weights.loss) weights = { ...w, loss };
+    }
+  }
+  delete weights.loss;
+  const ensemble = (r) => weights.rf * r.rf + weights.gb * r.gb + weights.nn * r.nn;
 
   const metrics = {
-    trainSamples: trainX.length,
-    testSamples: testX.length,
-    rulesBaseline: computeMetrics(rulesBaselineProbs, testY),
-    randomForest: computeMetrics(rfProbs, testY),
-    gradientBoosting: computeMetrics(gbProbs, testY),
-    neuralNetwork: computeMetrics(nnProbs, testY),
-    hybridEnsemble: computeMetrics(ensembleProbs, testY),
+    rulesOrder: report(test, (r) => r.baseline, false),
+    randomForest: report(test, (r) => r.rf),
+    gradientBoosting: report(test, (r) => r.gb),
+    neuralNetwork: report(test, (r) => r.nn),
+    ensemble: report(test, ensemble),
+    ceiling: report(test, (r) => r.p), // knows the hidden formula exactly
   };
 
-  console.log('Evaluation Metrics (Held-Out Test Set):');
-  console.table({
-    'Rules-Only Baseline': metrics.rulesBaseline,
-    'Random Forest (20 trees)': metrics.randomForest,
-    'Gradient Boosting (30 trees)': metrics.gradientBoosting,
-    'Neural Network (MLP-16)': metrics.neuralNetwork,
-    'Hybrid Ensemble (RF+GB+NN)': metrics.hybridEnsemble,
-  });
+  // Resample people to see whether the gain over the plain rules order is real or luck.
+  const a = ndcgPerPerson(test, ensemble);
+  const b = ndcgPerPerson(test, (r) => r.baseline);
+  const diffs = a.map((v, i) => v - b[i]);
+  const boot = createRng(31337);
+  const means = Array.from({ length: 2000 }, () => mean(diffs.map(() => diffs[Math.floor(boot() * diffs.length)]))).sort((p, q) => p - q);
+  const ensembleVsRules = {
+    ndcg3Gain: Number(mean(diffs).toFixed(3)),
+    low: Number(means[50].toFixed(3)),
+    high: Number(means[1949].toFixed(3)),
+  };
+
+  console.table(metrics);
+  console.log('Weights chosen on the tuning set:', weights, `| ${bestGb.n} boosting rounds, ${bestNn.epochs} epochs`);
+  console.log('Gain over rules order (NDCG@3, 95% interval):', ensembleVsRules);
 
   const artifact = {
-    modelName: 'Sahaaya-Hybrid-Ranker-v1',
-    architecture: 'Two-Stage: Deterministic Rules Filter + RF+GB+MLP Hybrid Ensemble',
-    trainedAt: new Date().toISOString(),
+    modelName: 'Sahaaya Ranker v2',
+    trainedAt: TODAY,
     featureNames: FEATURE_NAMES,
-    scaler: {
-      means: scaler.means.map((v) => Number(v.toFixed(5))),
-      stds: scaler.stds.map((v) => Number(v.toFixed(5))),
-    },
+    scaler: { means: scaler.means.map((v) => Number(v.toFixed(5))), stds: scaler.stds.map((v) => Number(v.toFixed(5))) },
     ensembleWeights: weights,
+    data: { source: 'synthetic', trainPeople: train.length, validationPeople: val.length, testPeople: test.length, testPairs: test.flat().length },
     metrics,
+    ensembleVsRules,
     rfTrees,
     gbModel,
     mlpModel,
   };
-
   const outPath = path.join(__dirname, '..', 'src', 'engine', 'hybridRankerModel.json');
   fs.writeFileSync(outPath, JSON.stringify(artifact));
-  const kb = (fs.statSync(outPath).size / 1024).toFixed(1);
-  console.log(`Saved trained hybrid model weights to ${outPath} (${kb} KB)`);
+  console.log(`Saved ${outPath} (${(fs.statSync(outPath).size / 1024).toFixed(0)} KB)`);
 }
 
 main();

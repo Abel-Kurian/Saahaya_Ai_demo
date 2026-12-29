@@ -1,371 +1,212 @@
 import React, { useState } from 'react';
-import {
-  Modal,
-  Platform,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TextInput,
-  View,
-} from 'react-native';
-import { OCR_SAMPLE_DOCUMENTS, OcrSampleDocument } from '../data/seedData';
-import { COLORS, sharedStyles } from '../theme';
-import { Application, ApplicationStatus, Language, Member } from '../types/models';
-import { t } from '../utils/i18n';
+import { Pressable, StyleSheet, View } from 'react-native';
+import { Badge, Banner, Button, Card, Check, Chips, Empty, Field, Icon, Input, PageHeader, Row, Screen, Sheet, Tabs, Text, useWide } from '../components/ui';
+import { certificateSamples } from '../data/seedData';
+import { certificateWarnings, parseCertificate } from '../engine/certificateParser';
+import { docLabel } from '../engine/documents';
+import { findField, optionLabel } from '../engine/fields';
+import { applicationHealth } from '../engine/worklist';
+import { applyCertificate, moveApplication, STAGES } from '../store/actions';
+import { useStore } from '../store/AppStore';
+import { COLORS } from '../theme';
+import { Application } from '../types/models';
+import { formatDate } from '../utils/dates';
+import { pick, STAGE_TEXT, useLanguage } from '../utils/i18n';
 
-interface ApplicationsScreenProps {
-  language: Language;
-  applications: Application[];
-  members: Member[];
-  onAdvanceApplication: (appId: string) => void;
-  onConfirmOcr: (
-    memberId: string,
-    docType: string,
-    fields: OcrSampleDocument['extractedFields']
-  ) => void;
-}
+type Filter = 'active' | 'action' | 'paid';
 
-const STAGES: ApplicationStatus[] = ['recommended', 'applied', 'verified', 'sanctioned', 'paid'];
+export function ApplicationsScreen({ onOpenHousehold }: { onOpenHousehold: (householdId: string, memberId?: string) => void }) {
+  const { data, today, allowed } = useStore();
+  const { tr } = useLanguage();
+  const [filter, setFilter] = useState<Filter>('active');
+  const [scanFor, setScanFor] = useState<string | null>(null);
+  const editable = allowed('application.update');
 
-export const ApplicationsScreen: React.FC<ApplicationsScreenProps> = ({
-  language,
-  applications,
-  members,
-  onAdvanceApplication,
-  onConfirmOcr,
-}) => {
-  const [statusFilter, setStatusFilter] = useState<'ALL' | ApplicationStatus>('ALL');
-  const [ocrModalVisible, setOcrModalVisible] = useState(false);
-  const [selectedSample, setSelectedSample] = useState<OcrSampleDocument>(OCR_SAMPLE_DOCUMENTS[0]);
-  const [ocrTargetMemberId, setOcrTargetMemberId] = useState<string>(members[0]?.id || 'mem_001');
-  const [customOcrText, setCustomOcrText] = useState(OCR_SAMPLE_DOCUMENTS[0].rawText);
-  const [ocrExtracted, setOcrExtracted] = useState(OCR_SAMPLE_DOCUMENTS[0].extractedFields);
-  const [ocrConfirmedMsg, setOcrConfirmedMsg] = useState('');
-
-  const filteredApps = applications.filter((a) =>
-    statusFilter === 'ALL' ? true : a.status === statusFilter
-  );
-
-  const handleSelectSample = (sample: OcrSampleDocument) => {
-    setSelectedSample(sample);
-    setCustomOcrText(sample.rawText);
-    setOcrExtracted(sample.extractedFields);
-    setOcrConfirmedMsg('');
+  const needsAction = (a: Application) => {
+    const h = applicationHealth(a, data, today);
+    return a.status !== 'paid' && (h.stuck || h.missingDocs.length > 0 || h.expiredDocs.length > 0);
   };
-
-  const handleParseCustomText = () => {
-    const upper = customOcrText.toUpperCase();
-    const nextFields: OcrSampleDocument['extractedFields'] = { ...ocrExtracted };
-    if (upper.includes('AAY')) nextFields.rationCardType = 'AAY';
-    else if (upper.includes('PHH')) nextFields.rationCardType = 'PHH';
-    if (upper.includes('BPL')) nextFields.incomeBand = 'BPL';
-    else if (upper.includes('LOW') || upper.includes('28,000')) nextFields.incomeBand = 'LOW';
-    const pctMatch = customOcrText.match(/(\d{2,3})\s*%/);
-    if (pctMatch) nextFields.disabilityPct = parseInt(pctMatch[1], 10);
-    setOcrExtracted(nextFields);
-  };
-
-  const handleConfirmAndAutoFill = () => {
-    onConfirmOcr(ocrTargetMemberId, selectedSample.docType, ocrExtracted);
-    const targetName = members.find((m) => m.id === ocrTargetMemberId)?.name || 'Member';
-    setOcrConfirmedMsg(
-      `✓ Verified "${selectedSample.docType}" and auto-filled facts for ${targetName}.`
-    );
+  const groups: Record<Filter, Application[]> = {
+    active: data.applications.filter((a) => a.status !== 'paid'),
+    action: data.applications.filter(needsAction),
+    paid: data.applications.filter((a) => a.status === 'paid'),
   };
 
   return (
-    <ScrollView style={styles.container} contentContainerStyle={styles.content}>
-      {/* OCR Banner Card */}
-      <View style={[sharedStyles.card, { backgroundColor: COLORS.primaryLight, borderColor: COLORS.primary }]}>
-        <View style={sharedStyles.rowBetween}>
-          <View style={{ flex: 1, paddingRight: 8 }}>
-            <Text style={[sharedStyles.sectionTitle, { color: COLORS.primaryDark, marginBottom: 2 }]}>
-              Document Readiness & On-Device OCR
-            </Text>
-            <Text style={{ fontSize: 12, color: COLORS.primaryDark }}>
-              Scan Ration Card, Income or UDID Certificate to auto-fill fields (ASHA confirms values).
-            </Text>
-          </View>
-          <Pressable style={sharedStyles.primaryBtn} onPress={() => setOcrModalVisible(true)}>
-            <Text style={sharedStyles.primaryBtnText}>{t(language, 'runOcr')}</Text>
-          </Pressable>
-        </View>
-      </View>
-
-      {/* Filter Pills */}
-      <View style={[sharedStyles.row, { flexWrap: 'wrap', marginBottom: 8 }]}>
-        {(['ALL', ...STAGES] as ('ALL' | ApplicationStatus)[]).map((st) => (
-          <Pressable
-            key={st}
-            style={[sharedStyles.pill, statusFilter === st && sharedStyles.pillActive]}
-            onPress={() => setStatusFilter(st)}
-          >
-            <Text style={[sharedStyles.pillText, statusFilter === st && sharedStyles.pillTextActive]}>
-              {st.toUpperCase()}
-            </Text>
-          </Pressable>
-        ))}
-      </View>
-
-      <Text style={sharedStyles.sectionTitle}>
-        Tracked Applications ({filteredApps.length})
-      </Text>
-
-      {filteredApps.map((app) => {
-        const currentIdx = STAGES.indexOf(app.status);
-        const isPaid = app.status === 'paid';
-        return (
-          <View key={app.id} style={sharedStyles.card}>
-            <View style={sharedStyles.rowBetween}>
-              <View style={{ flex: 1 }}>
-                <Text style={styles.appTitle}>{app.schemeName}</Text>
-                <Text style={sharedStyles.subtitle}>Applicant: {app.memberName}</Text>
-              </View>
-              <View
-                style={[
-                  sharedStyles.badge,
-                  {
-                    backgroundColor: isPaid
-                      ? COLORS.successLight
-                      : app.stuckReason
-                      ? COLORS.dangerLight
-                      : COLORS.infoLight,
-                  },
-                ]}
-              >
-                <Text
-                  style={[
-                    sharedStyles.badgeText,
-                    {
-                      color: isPaid
-                        ? COLORS.success
-                        : app.stuckReason
-                        ? COLORS.danger
-                        : COLORS.info,
-                    },
-                  ]}
-                >
-                  {app.status.toUpperCase()}
-                </Text>
-              </View>
-            </View>
-
-            {/* Stepper */}
-            <View style={styles.stepperRow}>
-              {STAGES.map((stage, idx) => {
-                const done = idx <= currentIdx;
-                return (
-                  <View key={stage} style={styles.stepItem}>
-                    <View
-                      style={[
-                        styles.stepDot,
-                        done ? { backgroundColor: COLORS.primary } : { backgroundColor: '#D1D5DB' },
-                      ]}
-                    />
-                    <Text style={[styles.stepLabel, done && { color: COLORS.primary, fontWeight: '700' }]}>
-                      {stage}
-                    </Text>
-                  </View>
-                );
-              })}
-            </View>
-
-            {app.stuckReason && (
-              <View style={styles.stuckBanner}>
-                <Text style={styles.stuckText}>⚠️ Stuck: {app.stuckReason}</Text>
-              </View>
-            )}
-
-            <Text style={styles.metaText}>
-              OCR Verified Docs: {app.ocrVerifiedDocs.length > 0 ? app.ocrVerifiedDocs.join(', ') : 'None yet'}
-            </Text>
-            {app.renewOn && (
-              <Text style={[styles.metaText, { color: COLORS.accent, fontWeight: '700' }]}>
-                🔔 Life Certificate / Renewal Reminder: {app.renewOn}
-              </Text>
-            )}
-
-            {!isPaid && (
-              <Pressable
-                style={[sharedStyles.secondaryBtn, { marginTop: 10 }]}
-                onPress={() => onAdvanceApplication(app.id)}
-              >
-                <Text style={sharedStyles.secondaryBtnText}>
-                  {t(language, 'advanceStatus')} → {STAGES[currentIdx + 1]?.toUpperCase()}
-                </Text>
-              </Pressable>
-            )}
-          </View>
-        );
-      })}
-
-      {/* OCR Modal */}
-      <Modal visible={ocrModalVisible} animationType="slide" transparent>
-        <View style={styles.modalOverlay}>
-          <ScrollView style={styles.modalCard} contentContainerStyle={{ paddingBottom: 24 }}>
-            <Text style={sharedStyles.sectionTitle}>On-Device Certificate OCR (ML Kit Demo)</Text>
-            <Text style={sharedStyles.subtitle}>
-              1. Pick sample certificate photo • 2. Inspect extracted fields • 3. ASHA confirms auto-fill
-            </Text>
-
-            <Text style={styles.fieldLabel}>Select Certificate Sample</Text>
-            <View style={[sharedStyles.row, { flexWrap: 'wrap' }]}>
-              {OCR_SAMPLE_DOCUMENTS.map((doc) => (
-                <Pressable
-                  key={doc.id}
-                  style={[sharedStyles.pill, selectedSample.id === doc.id && sharedStyles.pillActive]}
-                  onPress={() => handleSelectSample(doc)}
-                >
-                  <Text
-                    style={[
-                      sharedStyles.pillText,
-                      selectedSample.id === doc.id && sharedStyles.pillTextActive,
-                    ]}
-                  >
-                    {doc.docType}
-                  </Text>
-                </Pressable>
-              ))}
-            </View>
-
-            <Text style={styles.fieldLabel}>Target Member</Text>
-            <View style={[sharedStyles.row, { flexWrap: 'wrap' }]}>
-              {members.slice(0, 5).map((mem) => (
-                <Pressable
-                  key={mem.id}
-                  style={[sharedStyles.pill, ocrTargetMemberId === mem.id && sharedStyles.pillActive]}
-                  onPress={() => setOcrTargetMemberId(mem.id)}
-                >
-                  <Text
-                    style={[
-                      sharedStyles.pillText,
-                      ocrTargetMemberId === mem.id && sharedStyles.pillTextActive,
-                    ]}
-                  >
-                    {mem.name}
-                  </Text>
-                </Pressable>
-              ))}
-            </View>
-
-            <Text style={styles.fieldLabel}>
-              Extracted OCR Text (Confidence {(selectedSample.confidence * 100).toFixed(0)}%)
-            </Text>
-            <TextInput
-              style={[
-                sharedStyles.input,
-                {
-                  minHeight: 96,
-                  textAlignVertical: 'top',
-                  fontFamily: Platform.select({ ios: 'Courier', android: 'monospace', default: 'monospace' }),
-                },
-              ]}
-              multiline
-              value={customOcrText}
-              onChangeText={setCustomOcrText}
-            />
-            <Pressable
-              style={[sharedStyles.secondaryBtn, { marginTop: 6, alignSelf: 'flex-start' }]}
-              onPress={handleParseCustomText}
-            >
-              <Text style={sharedStyles.secondaryBtnText}>Re-parse Fields</Text>
-            </Pressable>
-
-            <View style={styles.ocrResultBox}>
-              <Text style={{ fontSize: 12, fontWeight: '700', color: COLORS.primaryDark, marginBottom: 4 }}>
-                Parsed Fields for ASHA Confirmation:
-              </Text>
-              <Text style={styles.ocrFieldLine}>• Document Type: {selectedSample.docType}</Text>
-              {ocrExtracted.rationCardType && (
-                <Text style={styles.ocrFieldLine}>• Ration Card: {ocrExtracted.rationCardType}</Text>
-              )}
-              {ocrExtracted.incomeBand && (
-                <Text style={styles.ocrFieldLine}>• Income Band: {ocrExtracted.incomeBand}</Text>
-              )}
-              {ocrExtracted.disabilityPct !== undefined && (
-                <Text style={styles.ocrFieldLine}>• Disability %: {ocrExtracted.disabilityPct}%</Text>
-              )}
-              {ocrExtracted.aadhaarLast4 && (
-                <Text style={styles.ocrFieldLine}>• Aadhaar Last 4: ****{ocrExtracted.aadhaarLast4}</Text>
-              )}
-            </View>
-
-            {!!ocrConfirmedMsg && (
-              <Text style={{ fontSize: 12, color: COLORS.success, fontWeight: '700', marginTop: 8 }}>
-                {ocrConfirmedMsg}
-              </Text>
-            )}
-
-            <View style={[sharedStyles.row, { gap: 10, marginTop: 14 }]}>
-              <Pressable
-                style={[sharedStyles.secondaryBtn, { flex: 1 }]}
-                onPress={() => setOcrModalVisible(false)}
-              >
-                <Text style={sharedStyles.secondaryBtnText}>Close</Text>
-              </Pressable>
-              <Pressable
-                style={[sharedStyles.primaryBtn, { flex: 1 }]}
-                onPress={handleConfirmAndAutoFill}
-              >
-                <Text style={sharedStyles.primaryBtnText}>Confirm & Auto-Fill</Text>
-              </Pressable>
-            </View>
-          </ScrollView>
-        </View>
-      </Modal>
-    </ScrollView>
+    <Screen>
+      <PageHeader
+        title={tr('Applications', 'അപേക്ഷകൾ')}
+        subtitle={tr('From recommendation to money received', 'ശുപാർശ മുതൽ തുക ലഭിക്കും വരെ')}
+        action={editable && data.members.length > 0 ? <Button kind="secondary" icon="scan-outline" label={tr('Read a certificate', 'സർട്ടിഫിക്കറ്റ് വായിക്കുക')} onPress={() => setScanFor(data.members[0].id)} /> : undefined}
+      />
+      <Tabs<Filter>
+        value={filter}
+        onChange={setFilter}
+        options={[
+          { value: 'active', label: tr('In progress', 'പുരോഗമിക്കുന്നു'), count: groups.active.length },
+          { value: 'action', label: tr('Needs action', 'നടപടി വേണം'), count: groups.action.length },
+          { value: 'paid', label: tr('Paid', 'തുക ലഭിച്ചു'), count: groups.paid.length },
+        ]}
+      />
+      {groups[filter].length === 0 && <Empty icon="document-text-outline" title={tr('No applications here', 'ഇവിടെ അപേക്ഷകളില്ല')} note={editable ? tr('Start one from a household’s scheme list.', 'കുടുംബത്തിന്റെ പദ്ധതി പട്ടികയിൽ നിന്ന് തുടങ്ങുക.') : undefined} />}
+      {groups[filter].map((a) => (
+        <ApplicationCard key={a.id} app={a} editable={editable} onOpen={() => onOpenHousehold(a.householdId, a.memberId)} onScan={() => setScanFor(a.memberId)} />
+      ))}
+      {scanFor && <ScanSheet memberId={scanFor} onClose={() => setScanFor(null)} />}
+    </Screen>
   );
-};
+}
+
+function ApplicationCard({ app, editable, onOpen, onScan }: { app: Application; editable: boolean; onOpen: () => void; onScan: () => void }) {
+  const { data, today, run } = useStore();
+  const { lang, tr } = useLanguage();
+  const scheme = data.schemes.find((s) => s.id === app.schemeId);
+  const member = data.members.find((m) => m.id === app.memberId);
+  const health = applicationHealth(app, data, today);
+  const at = STAGES.indexOf(app.status);
+  const next = STAGES[at + 1];
+  const last = app.history[app.history.length - 1];
+  const wide = useWide();
+  const docs = [...health.missingDocs.map((d) => docLabel(d, lang)), ...health.expiredDocs.map((d) => `${docLabel(d, lang)} ${tr('(expired)', '(കാലാവധി കഴിഞ്ഞു)')}`)];
+  const name = lang === 'ml' ? scheme?.nameMl : scheme?.name;
+
+  return (
+    <Card>
+      <Row style={{ alignItems: 'flex-start' }}>
+        <View style={{ flex: 1 }}>
+          <Text v="heading">{name}</Text>
+          <Pressable onPress={onOpen} accessibilityRole="link">
+            <Text v="small" color={COLORS.brand} style={{ fontSize: 14 }}>{member?.name}</Text>
+          </Pressable>
+        </View>
+        {health.stuck && <Badge tone="warning" icon="hourglass-outline" label={tr(`${health.daysInStage} days without change`, `${health.daysInStage} ദിവസമായി മാറ്റമില്ല`)} />}
+      </Row>
+
+      <View style={styles.steps} accessibilityLabel={pick(lang, STAGE_TEXT[app.status])}>
+        {STAGES.map((stage, i) => {
+          const done = i <= at;
+          const on = app.history.find((h) => h.status === stage)?.on;
+          return (
+            <View key={stage} style={styles.step}>
+              <View style={styles.track}>
+                <View style={[styles.bar, i === 0 && { opacity: 0 }, done && { backgroundColor: COLORS.brand }]} />
+                <View style={[styles.dot, done && { backgroundColor: COLORS.brand, borderColor: COLORS.brand }]}>{done && <Icon name="checkmark" size={12} color="#FFFFFF" />}</View>
+                <View style={[styles.bar, i === STAGES.length - 1 && { opacity: 0 }, i < at && { backgroundColor: COLORS.brand }]} />
+              </View>
+              {wide && <Text style={{ fontSize: 12, lineHeight: 16, textAlign: 'center', fontWeight: i === at ? '700' : '400' }} color={done ? COLORS.ink : COLORS.muted}>{pick(lang, STAGE_TEXT[stage])}</Text>}
+              {wide && on && <Text style={{ fontSize: 11, lineHeight: 15, textAlign: 'center' }} color={COLORS.muted}>{formatDate(on, lang).replace(/ \d{4}$/, '')}</Text>}
+            </View>
+          );
+        })}
+      </View>
+
+      {!wide && (
+        <Text style={{ marginBottom: 12, marginTop: -6 }}>
+          <Text v="strong">{pick(lang, STAGE_TEXT[app.status])}</Text>
+          {last ? tr(` since ${formatDate(last.on)}`, `, ${formatDate(last.on, 'ml')}`) : ''}
+          {next ? tr(`. Next: ${STAGE_TEXT[next][0].toLowerCase()}`, `. അടുത്തത്: ${STAGE_TEXT[next][1]}`) : ''}
+        </Text>
+      )}
+      {docs.length > 0 && <Banner tone="warning">{tr(`Still needed: ${docs.join(', ')}`, `ഇനിയും വേണ്ടത്: ${docs.join(', ')}`)}</Banner>}
+      {app.renewOn && <Text v="small">{scheme?.isSocialPension ? tr('Next mustering', 'അടുത്ത മസ്റ്ററിംഗ്') : tr('Renew by', 'പുതുക്കേണ്ടത്')}: {formatDate(app.renewOn, lang)}</Text>}
+
+      {editable && (
+        <Row wrap style={{ marginTop: 4 }}>
+          {next && (
+            <Button
+              small
+              label={tr(`Mark as ${STAGE_TEXT[next][0].toLowerCase()}`, `${STAGE_TEXT[next][1]} എന്ന് രേഖപ്പെടുത്തുക`)}
+              onPress={() => run((d, t) => moveApplication(d, t, app.id, 1), tr(`${name}: ${STAGE_TEXT[next][0].toLowerCase()}`, `${name}: ${STAGE_TEXT[next][1]}`))}
+            />
+          )}
+          {docs.length > 0 && <Button small kind="secondary" icon="scan-outline" label={tr('Read a certificate', 'സർട്ടിഫിക്കറ്റ്')} onPress={onScan} />}
+          {app.history.length > 1 && <Button small kind="quiet" label={tr('Undo last step', 'അവസാന ഘട്ടം മാറ്റുക')} onPress={() => run((d, t) => moveApplication(d, t, app.id, -1), tr('Moved back one step', 'ഒരു ഘട്ടം പിന്നോട്ട് മാറ്റി'))} />}
+        </Row>
+      )}
+    </Card>
+  );
+}
+
+/** Reads a certificate's text into fields. Nothing is saved until the ASHA worker has checked it. */
+function ScanSheet({ memberId: initial, onClose }: { memberId: string; onClose: () => void }) {
+  const { data, today, run } = useStore();
+  const { lang, tr } = useLanguage();
+  const samples = certificateSamples(today);
+  const [memberId, setMemberId] = useState(initial);
+  const [sample, setSample] = useState<string>();
+  const [text, setText] = useState('');
+  const [confirmed, setConfirmed] = useState(false);
+  const member = data.members.find((m) => m.id === memberId)!;
+  const parsed = parseCertificate(text);
+  const warnings = text.trim() ? certificateWarnings(parsed, member, today) : [];
+  const update = (value: string, id?: string) => {
+    setText(value);
+    setSample(id);
+    setConfirmed(false);
+  };
+
+  const rows = (
+    [
+      [tr('Document', 'രേഖ'), parsed.docType && docLabel(parsed.docType, lang)],
+      [tr('Name on it', 'രേഖയിലെ പേര്'), parsed.name],
+      [tr('Ration card', 'റേഷൻ കാർഡ്'), parsed.rationCardType && optionLabel(findField('household', 'rationCardType'), parsed.rationCardType, lang)],
+      [tr('Yearly income', 'വാർഷിക വരുമാനം'), parsed.annualIncome !== undefined && `₹${parsed.annualIncome.toLocaleString('en-IN')}`],
+      [tr('Disability', 'ഭിന്നശേഷി'), parsed.disabilityPct !== undefined && `${parsed.disabilityPct}%`],
+      [tr('Aadhaar ends in', 'ആധാർ അവസാനം'), parsed.aadhaarLast4],
+      [tr('Valid until', 'കാലാവധി'), parsed.validUntil && formatDate(parsed.validUntil, lang)],
+    ] as [string, string | false | undefined][]
+  ).filter((r) => r[1]);
+
+  return (
+    <Sheet
+      visible
+      onClose={onClose}
+      title={tr('Read a certificate', 'സർട്ടിഫിക്കറ്റ് വായിക്കുക')}
+      footer={
+        <Button
+          grow
+          label={tr('Save to record', 'രേഖയിൽ ചേർക്കുക')}
+          disabled={!confirmed || !parsed.docType}
+          onPress={() => {
+            run((d, t) => applyCertificate(d, t, memberId, parsed), tr(`${parsed.docType} saved for ${member.name}`, `${member.name} – ${docLabel(parsed.docType!, 'ml')} ചേർത്തു`));
+            onClose();
+          }}
+        />
+      }
+    >
+      <Banner>{tr('Camera reading is not connected yet. Pick a sample, or type what the certificate says.', 'ക്യാമറ ഇതുവരെ ബന്ധിപ്പിച്ചിട്ടില്ല. ഒരു സാമ്പിൾ തിരഞ്ഞെടുക്കുക, അല്ലെങ്കിൽ ടൈപ്പ് ചെയ്യുക.')}</Banner>
+      <Field label={tr('Whose certificate?', 'ആരുടെ സർട്ടിഫിക്കറ്റ്?')}>
+        <Chips options={data.members.map((m) => ({ value: m.id, label: m.name }))} value={memberId} onChange={(id) => { setMemberId(id); setConfirmed(false); }} />
+      </Field>
+      <Field label={tr('Sample certificates', 'സാമ്പിളുകൾ')}>
+        <Chips options={samples.map((s) => ({ value: s.id, label: s[lang] }))} value={sample} onChange={(id) => update(samples.find((s) => s.id === id)!.text, id)} />
+      </Field>
+      <Field label={tr('Text on the certificate', 'സർട്ടിഫിക്കറ്റിലെ എഴുത്ത്')}>
+        <Input label={tr('Certificate text', 'എഴുത്ത്')} multiline value={text} onChange={(v) => update(v)} />
+      </Field>
+      {rows.length > 0 && (
+        <View style={{ marginBottom: 12 }}>
+          <Text v="heading" style={{ marginBottom: 6 }}>{tr('What was read', 'വായിച്ചത്')}</Text>
+          {rows.map(([k, v]) => (
+            <Row key={k} style={{ paddingVertical: 4 }}>
+              <Text style={{ flex: 1, fontSize: 14 }} color={COLORS.muted}>{k}</Text>
+              <Text style={{ flex: 1.4, fontSize: 14 }} color={COLORS.ink}>{v}</Text>
+            </Row>
+          ))}
+        </View>
+      )}
+      {warnings.includes('unknown') && <Banner tone="danger">{tr('This doesn’t look like a certificate the app knows, so it can’t be saved.', 'ഈ സർട്ടിഫിക്കറ്റ് തിരിച്ചറിയാനായില്ല. സേവ് ചെയ്യാനാവില്ല.')}</Banner>}
+      {warnings.includes('name') && <Banner tone="danger">{tr(`The name “${parsed.name}” does not match ${member.name}. Check you have the right person.`, `“${parsed.name}” എന്ന പേര് ${member.name} എന്നതുമായി യോജിക്കുന്നില്ല. ആളെ ഉറപ്പാക്കുക.`)}</Banner>}
+      {warnings.includes('expired') && <Banner tone="warning">{tr('This certificate has expired. It can be recorded, but a new one is needed to apply.', 'കാലാവധി കഴിഞ്ഞു. അപേക്ഷിക്കാൻ പുതിയത് വേണം.')}</Banner>}
+      {parsed.docType && <Check checked={confirmed} onChange={setConfirmed} label={tr(`I checked these against the paper, and they belong to ${member.name}`, `ഞാൻ രേഖയുമായി ഒത്തുനോക്കി, ഇത് ${member.name}-ന്റേതാണ്`)} />}
+    </Sheet>
+  );
+}
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: COLORS.bg },
-  content: { padding: 14, paddingBottom: 32 },
-  appTitle: { fontSize: 15, fontWeight: '700', color: COLORS.text },
-  stepperRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    marginTop: 12,
-    marginBottom: 8,
-    paddingTop: 8,
-    borderTopWidth: 1,
-    borderTopColor: '#F3F4F6',
-  },
-  stepItem: { alignItems: 'center', flex: 1 },
-  stepDot: { width: 10, height: 10, borderRadius: 5, marginBottom: 4 },
-  stepLabel: { fontSize: 10, color: COLORS.textLight, textTransform: 'capitalize' },
-  stuckBanner: {
-    backgroundColor: COLORS.dangerLight,
-    padding: 8,
-    borderRadius: 6,
-    marginTop: 6,
-  },
-  stuckText: { fontSize: 12, color: COLORS.danger, fontWeight: '600' },
-  metaText: { fontSize: 11, color: COLORS.textMuted, marginTop: 6 },
-  modalOverlay: {
-    flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.45)',
-    justifyContent: 'center',
-    padding: 16,
-  },
-  modalCard: {
-    backgroundColor: '#FFFFFF',
-    borderRadius: 14,
-    padding: 16,
-    maxHeight: '90%',
-  },
-  fieldLabel: {
-    fontSize: 12,
-    fontWeight: '700',
-    color: COLORS.textMuted,
-    marginTop: 10,
-    marginBottom: 4,
-  },
-  ocrResultBox: {
-    backgroundColor: COLORS.primaryLight,
-    padding: 10,
-    borderRadius: 8,
-    marginTop: 10,
-  },
-  ocrFieldLine: { fontSize: 12, color: COLORS.text, marginBottom: 2 },
+  steps: { flexDirection: 'row', marginVertical: 14 },
+  step: { flex: 1, minWidth: 0 },
+  track: { flexDirection: 'row', alignItems: 'center', marginBottom: 4 },
+  bar: { flex: 1, height: 2, backgroundColor: COLORS.line },
+  dot: { width: 20, height: 20, borderRadius: 10, borderWidth: 2, borderColor: COLORS.lineStrong, backgroundColor: COLORS.surface, alignItems: 'center', justifyContent: 'center' },
 });

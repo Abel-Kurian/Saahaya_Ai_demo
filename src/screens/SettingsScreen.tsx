@@ -1,0 +1,153 @@
+import React, { useState } from 'react';
+import { Pressable, StyleSheet, View } from 'react-native';
+import { Button, Card, Chips, Icon, IconName, PageHeader, Row, Screen, Section, Sheet, Text } from '../components/ui';
+import { getHybridModelMetadata, ModelMetrics } from '../engine/mlRanker';
+import { simulateSync } from '../store/actions';
+import { useStore } from '../store/AppStore';
+import { COLORS } from '../theme';
+import { formatDate } from '../utils/dates';
+import { pick, ROLE_TEXT, useLanguage } from '../utils/i18n';
+
+interface Props {
+  links: { key: string; icon: IconName; en: string; ml: string }[];
+  onGo: (key: string) => void;
+}
+
+export function SettingsScreen({ links, onGo }: Props) {
+  const { data, session, today, signOut, setLanguage, toggleOnline, run, advanceDay, resetDemo, allowed, notify } = useStore();
+  const { lang, tr } = useLanguage();
+  const [confirmReset, setConfirmReset] = useState(false);
+  const writes = session.role === 'ASHA';
+
+  return (
+    <Screen narrow>
+      <PageHeader title={tr('Settings', 'ക്രമീകരണങ്ങൾ')} subtitle={`${session.name}, ${pick(lang, ROLE_TEXT[session.role])}`} action={<Button kind="secondary" icon="swap-horizontal" label={tr('Switch role', 'റോൾ മാറ്റുക')} onPress={signOut} />} />
+
+      {links.length > 0 && (
+        <Card flush>
+          {links.map((l, i) => (
+            <Pressable key={l.key} onPress={() => onGo(l.key)} accessibilityRole="button" style={[styles.link, i > 0 && styles.line]}>
+              <Icon name={l.icon} color={COLORS.brand} />
+              <Text v="strong" style={{ flex: 1 }}>{tr(l.en, l.ml)}</Text>
+              <Icon name="chevron-forward" />
+            </Pressable>
+          ))}
+        </Card>
+      )}
+
+      <Section title={tr('Language', 'ഭാഷ')}>
+        <Chips options={[{ value: 'en', label: 'English' }, { value: 'ml', label: 'മലയാളം' }]} value={data.language} onChange={setLanguage} />
+      </Section>
+
+      {writes && (
+        <Section title={tr('Working offline', 'ഓഫ്‌ലൈൻ')} note={tr('Records are saved on this device. Sending them to a server is only simulated for now.', 'വിവരങ്ങൾ ഈ ഉപകരണത്തിൽ സേവ് ചെയ്യുന്നു. സെർവറിലേക്ക് അയയ്ക്കുന്നത് ഇപ്പോൾ ഡെമോ മാത്രമാണ്.')}>
+          <Card>
+            <Row wrap style={{ justifyContent: 'space-between' }}>
+              <View style={{ flexShrink: 1 }}>
+                <Text v="strong">{data.isOnline ? tr('Online', 'ഓൺലൈൻ') : tr('Offline', 'ഓഫ്‌ലൈൻ')}</Text>
+                <Text v="small">{data.outbox.length === 0 ? tr('Nothing waiting to be sent', 'അയയ്ക്കാൻ ഒന്നുമില്ല') : tr(`${data.outbox.length} changes waiting`, `${data.outbox.length} മാറ്റങ്ങൾ ബാക്കി`)}</Text>
+              </View>
+              <Row>
+                <Button small kind="secondary" label={data.isOnline ? tr('Go offline', 'ഓഫ്‌ലൈൻ ആകുക') : tr('Go online', 'ഓൺലൈൻ ആകുക')} onPress={toggleOnline} />
+                {data.outbox.length > 0 && <Button small disabled={!data.isOnline} label={tr('Simulate sync', 'സിങ്ക് (ഡെമോ)')} onPress={() => { run((d) => simulateSync(d)); notify(tr('Demo sync finished', 'ഡെമോ സിങ്ക് പൂർത്തിയായി')); }} />}
+              </Row>
+            </Row>
+            {data.outbox.slice(0, 5).map((o) => <Text key={o.id} v="small" style={{ marginTop: 6 }}>{o.summary}</Text>)}
+          </Card>
+        </Section>
+      )}
+
+      {allowed('audit.view') && <ModelCard />}
+
+      {allowed('audit.view') && (
+        <Section title="Audit log" note="Every change, newest first">
+          <Card flush>
+            {data.auditLog.length === 0 && <Text v="small" style={{ padding: 16 }}>No changes yet.</Text>}
+            {data.auditLog.slice(0, 15).map((a, i) => (
+              <View key={a.id} style={[{ padding: 14 }, i > 0 && styles.line]}>
+                <Text v="strong" style={{ fontSize: 14 }}>{a.action}</Text>
+                <Text style={{ fontSize: 14 }}>{a.details}</Text>
+                <Text v="small">{pick('en', ROLE_TEXT[a.actorRole])}, {new Date(a.timestamp).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })}</Text>
+              </View>
+            ))}
+          </Card>
+        </Section>
+      )}
+
+      <Section title={tr('Demonstration', 'ഡെമോ')}>
+        <Card>
+          <Row wrap style={{ justifyContent: 'space-between' }}>
+            <View style={{ flexShrink: 1 }}>
+              <Text v="strong">{tr('Demo date', 'ഡെമോ തീയതി')}: {formatDate(today, lang)}</Text>
+              <Text v="small">{tr('Move forward to see reminders and escalation happen.', 'ഓർമ്മപ്പെടുത്തലുകൾ കാണാൻ മുന്നോട്ട് നീക്കുക.')}</Text>
+            </View>
+            <Row wrap>
+              <Button small kind="secondary" label={tr('Next day', 'അടുത്ത ദിവസം')} onPress={() => advanceDay(1)} />
+              <Button small kind="secondary" label={tr('Next week', 'അടുത്ത ആഴ്ച')} onPress={() => advanceDay(7)} />
+              {data.clockOffset > 0 && <Button small kind="quiet" label={tr('Back to today', 'ഇന്നത്തേക്ക്')} onPress={() => advanceDay(-data.clockOffset)} />}
+            </Row>
+          </Row>
+        </Card>
+        <Button kind="secondary" icon="refresh" label={tr('Reset demo data', 'ഡെമോ വീണ്ടും തുടങ്ങുക')} onPress={() => setConfirmReset(true)} />
+      </Section>
+
+      <Sheet
+        visible={confirmReset}
+        onClose={() => setConfirmReset(false)}
+        title={tr('Reset demo data?', 'ഡെമോ വീണ്ടും തുടങ്ങണോ?')}
+        footer={
+          <>
+            <Button grow kind="secondary" label={tr('Keep my changes', 'വേണ്ട')} onPress={() => setConfirmReset(false)} />
+            <Button grow kind="danger" label={tr('Reset demo data', 'വീണ്ടും തുടങ്ങുക')} onPress={() => { resetDemo(); setConfirmReset(false); notify(tr('Demo data reset', 'ഡെമോ വീണ്ടും തുടങ്ങി')); }} />
+          </>
+        }
+      >
+        <Text>{tr('Every household, application and rule change you made on this device will be removed. The original demo families come back.', 'ഈ ഉപകരണത്തിൽ വരുത്തിയ എല്ലാ മാറ്റങ്ങളും നീക്കും. ആദ്യത്തെ ഡെമോ കുടുംബങ്ങൾ തിരികെ വരും.')}</Text>
+      </Sheet>
+    </Screen>
+  );
+}
+
+/** What the ranking model can and cannot claim. */
+function ModelCard() {
+  const m = getHybridModelMetadata();
+  const w = m.ensembleWeights;
+  const rows: [string, ModelMetrics, boolean?][] = [
+    ['Rules order (no model)', m.metrics.rulesOrder],
+    ['Random forest', m.metrics.randomForest],
+    ['Gradient boosting', m.metrics.gradientBoosting],
+    ['Neural network', m.metrics.neuralNetwork],
+    ['Ensemble (in use)', m.metrics.ensemble, true],
+    ['Best possible on this data', m.metrics.ceiling],
+  ];
+  const cell = { flex: 1, textAlign: 'right' as const, fontSize: 14, fontVariant: ['tabular-nums' as const] };
+  return (
+    <Section title="Scheme ranking model" note={`${m.modelName}. Orders schemes that already passed the rules.`}>
+      <Card>
+        <Text style={{ marginBottom: 12 }}>
+          Trained and tested on invented families, so these figures show that the method works, not how it will do in a real ward. Retrain on consented pilot data before relying on it.
+        </Text>
+        <Row>
+          <Text v="small" style={{ flex: 2.2 }}>Tested on {m.data.testPeople.toLocaleString('en-IN')} unseen people</Text>
+          <Text v="small" style={{ flex: 1, textAlign: 'right' }}>First pick right</Text>
+          <Text v="small" style={{ flex: 1, textAlign: 'right' }}>Top 3 quality</Text>
+        </Row>
+        {rows.map(([label, x, strong]) => (
+          <Row key={label} style={[styles.line, { paddingVertical: 8 }]}>
+            <Text style={{ flex: 2.2, fontSize: 14, fontWeight: strong ? '700' : '400' }} color={COLORS.ink}>{label}</Text>
+            <Text style={[cell, { fontWeight: strong ? '700' : '400' }]}>{(x.top1 * 100).toFixed(1)}%</Text>
+            <Text style={[cell, { fontWeight: strong ? '700' : '400' }]}>{x.ndcg3.toFixed(3)}</Text>
+          </Row>
+        ))}
+        <Text v="small" style={{ marginTop: 10 }}>
+          Gain in top 3 quality over the rules order: {m.ensembleVsRules.ndcg3Gain.toFixed(3)} (95% interval {m.ensembleVsRules.low.toFixed(3)} to {m.ensembleVsRules.high.toFixed(3)}). Weights chosen on a separate tuning group: boosting {w.gb}, neural network {w.nn}, forest {w.rf}. Caste is not an input to the model.
+        </Text>
+      </Card>
+    </Section>
+  );
+}
+
+const styles = StyleSheet.create({
+  line: { borderTopWidth: 1, borderTopColor: COLORS.line },
+  link: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 52, paddingHorizontal: 16 },
+});

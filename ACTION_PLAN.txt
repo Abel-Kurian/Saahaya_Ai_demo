@@ -1,0 +1,115 @@
+SAHAAYA AI - ACTION PLAN (revised 29 December 2026)
+====================================================
+Replaces the first plan, which is kept in docs/ACTION_PLAN_original.txt.
+
+
+WHAT CHANGED IN THIS PLAN, AND WHY
+----------------------------------
+1. Correctness comes before infrastructure. The first plan began with the server. A check of the
+   existing app found wrong eligibility results and a privacy leak, which a server would only have
+   copied to more devices. Those are fixed first.
+2. Sync and RAG are deferred, as you asked. The FastAPI + Supabase server moves with sync, because
+   the app has nothing to talk to it about until data has to leave the phone.
+3. Every step has a "done when" test, so progress can be shown in a review.
+4. The model is judged by whether it orders schemes better than plain rules, on people it has never
+   seen. The old 92% figure measured how well it re-learned the formula that made its own labels.
+
+
+STAGE 1 - CORRECT AND USABLE ON ONE DEVICE                                   [DONE 29 Dec 2026]
+----------------------------------------------------------------------------------------------
+Modules refer to the 12 modules on slides 37-42.
+
+[x] Eligibility engine (M3)     Unanswered questions give "missing information", including for
+                                exclusions. Widow pension checks gender. Household schemes are
+                                counted once per household. Government-employee check covers the
+                                whole household.
+[x] Schemes and rule editor     Full all / any / none builder, new schemes, start dates, version
+    (M2)                        history, who gains and who loses before publishing.
+[x] Scheme-change alerts (M9)   Every household is re-checked on publish; the ASHA worker sees who is
+                                newly eligible in her ward.
+[x] Document readiness (M4)     One shared document list, expiry dates, name-mismatch warning,
+                                confirmation before saving. Text is typed or sampled, not photographed.
+[x] Application tracker (M5)    Five stages with dates, undo, 30-day "stuck" flag, renewal dates.
+[x] Vaccines and maternity (M6) Due dates worked out from date of birth, earlier doses and upper age
+                                limits; four antenatal visits from the due date; birth registration.
+[x] Elderly and chronic (M7)    Reading history, next visit, refill dates. No interpretation.
+[x] Reminders (M8)              7 days before / +3 / +7 chain. Never sent twice. Follows SMS consent.
+                                Written to a log; nothing is really sent yet.
+[x] Assistant (M10)             Sees one household only. 108 and Tele-MANAS (14416) for emergencies.
+[x] Grievances (M11)            Raise, assign, close with an outcome the family can read.
+[x] Ward overview (M12)         Totals only, no names. Scheme gaps, ward coverage, workload.
+[x] Registration (M1)           Three steps, consent first, "not asked" kept apart from "no".
+[x] Roles                       Each role sees only its own data, and actions check the role too.
+[x] Interface                   New design for phone and desktop, English and Malayalam.
+[x] Ranking model               Retrained on the app's own rule results; caste removed as an input.
+[x] Tests                       35 automated tests on rules, schedules, access, assistant and model.
+
+
+STAGE 2 - CHECK THE CONTENT                                   Needs people, not code. Do this next.
+----------------------------------------------------------------------------------------------
+1. Scheme facts (Abel). Confirm amount, rules and documents for all 19 with the panchayat or Akshaya
+   centre. Pension amounts and three scheme statuses were checked online on 29 Dec 2026; the other
+   11 schemes were not.
+   Open questions: income limit in rupees for pensions; LIFE Mission after the 2026 policy change;
+   whether Ayushman Vay Vandana has started in Kerala; when Sthree Suraksha reopens.
+   Done when: every scheme has a "last checked" date.
+2. Vaccine schedule (Anugraha). Ask the PHC to confirm dates, upper age limits, and whether Japanese
+   encephalitis applies in this district.
+   Done when: a nurse or medical officer has signed off the printed schedule.
+3. Malayalam (whole team). A native speaker reads every screen, SMS and safety message.
+   Done when: corrections are in, especially the emergency and refusal replies.
+4. Try it with 2-3 ASHA workers on their own phones, using invented families.
+   Done when: each can register a household and find her first visit without help.
+
+
+STAGE 3 - REAL PHONE FEATURES                                                 About 2-3 weeks
+----------------------------------------------------------------------------------------------
+Each needs new packages (npx expo install ...) and testing on an Android phone.
+1. Camera and on-device OCR (Anugraha). expo-image-picker, then ML Kit in a development build. The
+   reading, checking and confirming steps already exist; this replaces only the typed text.
+   Done when: 20 sample certificates are photographed and the right-field rate is reported.
+2. Printed card as a PDF on phones (Abhishek). expo-print and expo-sharing. Browser printing works.
+3. QR household ID (Abhishek). A random ID only, never a name or Aadhaar digits.
+4. SQLite instead of AsyncStorage (Abhishek). Only src/storage changes.
+   Done when: 500 households open in under a second on a 3 GB phone.
+5. Replace the deprecated SafeAreaView with react-native-safe-area-context.
+
+
+STAGE 4 - SERVER AND SYNC                                                     DEFERRED at your request
+----------------------------------------------------------------------------------------------
+Order inside this stage matters: access rules before data.
+1. Supabase schema (18 tables, slides 67 and 73) with row-level security by ward. Write the tests that
+   try to break ward isolation first. The app's own role checks are not enough by themselves.
+2. FastAPI: login (JWT), then /sync, then the endpoints on slides 70 and 74. Move the rules engine
+   as data so phone and server give the same answer; reuse the cases in tests/.
+3. Real sync. The outbox exists; sending is simulated. Done when: a phone kept offline for 24 hours
+   with 50 changes syncs with none lost and none doubled.
+4. SMS through a DLT-registered gateway. Registration takes weeks, so apply early.
+   Never send without consent; keep the printed-card route.
+
+
+STAGE 5 - PILOT                                                               After stages 2-4
+----------------------------------------------------------------------------------------------
+1. Written permission from the panchayat, a data-protection note, consent forms in Malayalam.
+2. One ward, about 50 households, 4-6 weeks, with weekly calls to the ASHA worker.
+3. Measure: eligibility results checked by hand (target 100% agreement), days from due to given for
+   vaccines, applications started per household, and visits saved.
+4. Then retrain the model on consented outcomes and test again. If it does not beat the plain rules
+   order on real data, switch it off. The app works the same without it.
+
+
+LATER
+-----
+RAG for the assistant (deferred). Keep it for explaining documents only. Eligibility, amounts and dates
+must keep coming from the records.
+Malayalam voice. Links to myScheme and Sevana, if they offer access.
+
+
+WHAT TO CHANGE IN THE SLIDES
+----------------------------
+- Slide 51 still has a placeholder in the Prototype row. The list under Stage 1 can fill it.
+- Slides 27 and 3 give two different myScheme totals (4,700+ and 5,128).
+- Slide 46 says "no ML needed" while the app has a ranking model. Say plainly that rules decide and the
+  model only orders.
+- Slide 33 names Flutter; slide 54 and this app use React Native.
+- If you quote the old 92% model accuracy anywhere, replace it (see README, "Ranking model").

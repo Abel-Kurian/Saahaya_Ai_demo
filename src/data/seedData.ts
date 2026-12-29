@@ -1,120 +1,95 @@
 import {
   Application,
-  AuditLogEntry,
+  ApplicationStatus,
   ChronicFollowUp,
+  DoseGiven,
   Grievance,
+  HeldDocument,
   Household,
   Member,
-  PregnancyRecord,
-  ReminderLog,
-  VaccinationRecord,
 } from '../types/models';
+import { addDays, addMonths, todayISO } from '../utils/dates';
+import { DOC } from '../engine/documents';
+import { IMMUNIZATION_SCHEDULE } from '../engine/careSchedule';
 
-export const SEED_HOUSEHOLDS: Household[] = [
-  {
-    id: 'hh_001',
-    headName: 'Lakshmi Amma',
-    ward: 'Ward 4',
-    panchayat: 'Mulanthuruthy',
-    areaType: 'rural',
-    rationCardType: 'AAY',
-    incomeBand: 'BPL',
-    landCents: 0,
-    houseType: 'kacha',
-    hasLpg: false,
-    hasPmJaySecc: true,
-    phone: '9847011223',
-    phoneOwner: 'Lakshmi Amma',
-    preferredLanguage: 'ml',
-    smsConsent: true,
-    dataConsent: true,
-    consentDate: '2026-10-12',
-    updatedAt: '2026-12-10T09:30:00Z',
-    syncStatus: 'synced',
-  },
-  {
-    id: 'hh_002',
-    headName: 'Rajan K.',
-    ward: 'Ward 4',
-    panchayat: 'Mulanthuruthy',
-    areaType: 'rural',
+/**
+ * Invented families for demonstrations. No real person is described here.
+ * Dates are set relative to the day the demo starts, so there is always something due.
+ */
+
+export const DEMO_PROFILES = {
+  asha: { name: 'Sunitha M.', ward: 'Ward 4' },
+  inspector: { name: 'Biju Thomas' },
+  admin: { name: 'Panchayat office' },
+  citizen: { name: 'Rajan K.', householdId: 'hh_002' },
+};
+
+const PANCHAYAT = 'Mulanthuruthy';
+
+export interface SeedData {
+  households: Household[];
+  members: Member[];
+  applications: Application[];
+  chronicFollowUps: ChronicFollowUp[];
+  grievances: Grievance[];
+}
+
+export function buildSeed(today: string = todayISO()): SeedData {
+  const ago = (days: number) => addDays(today, -days);
+  const ahead = (days: number) => addDays(today, days);
+  const yearsOld = (years: number, extraDays = 40) => addDays(addMonths(today, -years * 12), -extraDays);
+  const consentDate = ago(120);
+
+  const docs = (...types: (string | [string, string])[]): HeldDocument[] =>
+    types.map((t) => ({
+      type: Array.isArray(t) ? t[0] : t,
+      validUntil: Array.isArray(t) ? t[1] : undefined,
+      source: 'seen',
+      addedOn: consentDate,
+    }));
+
+  /** Every dose due by a given age, given on time, leaving out the ones listed. */
+  const dosesUpTo = (dob: string, months: number, except: string[] = []): DoseGiven[] =>
+    IMMUNIZATION_SCHEDULE.filter((d) => {
+      const dueMonths = d.at.months ?? ((d.at.weeks ?? 0) * 7 + (d.at.days ?? 0)) / 30.4;
+      return dueMonths <= months && !except.includes(d.id);
+    }).map((d) => ({
+      doseId: d.id,
+      givenOn: d.at.months ? addMonths(dob, d.at.months) : addDays(dob, (d.at.weeks ?? 0) * 7 + (d.at.days ?? 0)),
+    }));
+
+  const household = (id: string, headName: string, ward: string, extra: Partial<Household>): Household => ({
+    id,
+    headName,
+    ward,
+    panchayat: PANCHAYAT,
+    areaType: ward === 'Ward 5' ? 'urban' : 'rural',
     rationCardType: 'PHH',
     incomeBand: 'LOW',
-    landCents: 18,
+    landCents: 5,
     houseType: 'semi_pucca',
     hasLpg: true,
     hasPmJaySecc: true,
-    phone: '9447123456',
-    phoneOwner: 'Rajan K.',
-    preferredLanguage: 'en',
-    smsConsent: true,
-    dataConsent: true,
-    consentDate: '2026-10-18',
-    updatedAt: '2026-12-11T14:15:00Z',
-    syncStatus: 'synced',
-  },
-  {
-    id: 'hh_003',
-    headName: 'Fathima Beevi',
-    ward: 'Ward 5',
-    panchayat: 'Mulanthuruthy',
-    areaType: 'urban',
-    rationCardType: 'PHH',
-    incomeBand: 'LOW',
-    landCents: 4,
-    houseType: 'semi_pucca',
-    hasLpg: true,
-    hasPmJaySecc: false,
-    phone: '9895066778',
-    phoneOwner: 'Fathima Beevi (Son)',
+    phone: '',
+    phoneOwner: headName,
     preferredLanguage: 'ml',
     smsConsent: true,
     dataConsent: true,
-    consentDate: '2026-11-02',
-    updatedAt: '2026-12-12T11:00:00Z',
+    consentDate,
+    updatedAt: `${ago(12)}T09:30:00Z`,
     syncStatus: 'synced',
-  },
-];
+    ...extra,
+  });
 
-export const SEED_MEMBERS: Member[] = [
-  {
-    id: 'mem_001',
-    householdId: 'hh_001',
-    name: 'Lakshmi Amma',
-    dob: '1958-05-14', // 68 yrs
-    gender: 'female',
-    maritalStatus: 'widowed',
-    relationToHead: 'Head',
-    casteCategory: 'SC',
-    isFisherFamily: false,
-    occupation: 'agri_worker',
-    monthlyIncome: 1500,
-    isTaxPayer: false,
-    hasEpfEsi: false,
-    hasServicePension: false,
-    onOtherPension: false,
-    disabilityType: 'None',
-    disabilityPct: 0,
-    isBedridden: false,
-    isPregnant: false,
-    livingChildrenCount: 2,
-    institutionalDeliveryPlanned: false,
-    chronicConditions: ['BP', 'DM'],
-    isStudying: false,
-    aadhaarLast4: '4821',
-    heldDocuments: ['Aadhaar Card', 'Ration Card', 'Death Certificate of Husband'],
-    schemesReceived: [],
-    vaccinesGiven: [],
-  },
-  {
-    id: 'mem_002',
-    householdId: 'hh_001',
-    name: 'Anitha M.',
-    dob: '1988-08-20', // 38 yrs
+  const member = (id: string, householdId: string, name: string, dob: string, extra: Partial<Member>): Member => ({
+    id,
+    householdId,
+    name,
+    dob,
     gender: 'female',
     maritalStatus: 'married',
-    relationToHead: 'Daughter-in-law',
-    casteCategory: 'SC',
+    relationToHead: 'Head',
+    casteCategory: 'OBC',
     isFisherFamily: false,
     occupation: 'homemaker',
     monthlyIncome: 0,
@@ -122,453 +97,194 @@ export const SEED_MEMBERS: Member[] = [
     hasEpfEsi: false,
     hasServicePension: false,
     onOtherPension: false,
-    disabilityType: 'None',
-    disabilityPct: 0,
-    isBedridden: false,
-    isPregnant: true,
-    edd: '2027-02-18',
-    livingChildrenCount: 0,
-    institutionalDeliveryPlanned: true,
-    chronicConditions: [],
-    isStudying: false,
-    aadhaarLast4: '9104',
-    heldDocuments: ['Aadhaar Card', 'MCP Card', 'AAY / PHH Ration Card'],
-    schemesReceived: [],
-    vaccinesGiven: [],
-  },
-  {
-    id: 'mem_003',
-    householdId: 'hh_002',
-    name: 'Rajan K.',
-    dob: '1989-03-11', // 37 yrs
-    gender: 'male',
-    maritalStatus: 'married',
-    relationToHead: 'Head',
-    casteCategory: 'OBC',
-    isFisherFamily: false,
-    occupation: 'farmer',
-    monthlyIncome: 9500,
-    isTaxPayer: false,
-    hasEpfEsi: false,
-    hasServicePension: false,
-    onOtherPension: false,
-    disabilityType: 'None',
+    disabilityType: '',
     disabilityPct: 0,
     isBedridden: false,
     isPregnant: false,
-    livingChildrenCount: 2,
-    institutionalDeliveryPlanned: false,
+    ancVisits: [],
     chronicConditions: [],
     isStudying: false,
-    aadhaarLast4: '3319',
-    heldDocuments: ['Aadhaar Card', 'Land Tax Receipt', 'Bank Passbook'],
+    aadhaarLast4: '',
+    documents: [],
     schemesReceived: [],
-    vaccinesGiven: [],
-  },
-  {
-    id: 'mem_004',
-    householdId: 'hh_002',
-    name: 'Meera Rajan',
-    dob: '2025-11-10', // 1 yr infant
-    gender: 'female',
-    maritalStatus: 'single',
-    relationToHead: 'Daughter',
-    casteCategory: 'OBC',
-    isFisherFamily: false,
-    occupation: 'student',
-    monthlyIncome: 0,
-    isTaxPayer: false,
-    hasEpfEsi: false,
-    hasServicePension: false,
-    onOtherPension: false,
-    disabilityType: 'None',
-    disabilityPct: 0,
-    isBedridden: false,
-    isPregnant: false,
-    livingChildrenCount: 0,
-    institutionalDeliveryPlanned: false,
-    chronicConditions: [],
-    isStudying: false,
-    aadhaarLast4: '0000',
-    heldDocuments: ['Birth Certificate', 'MCP Card'],
-    schemesReceived: [],
-    vaccinesGiven: ['BCG', 'OPV-1', 'Pentavalent-1'],
-  },
-  {
-    id: 'mem_005',
-    householdId: 'hh_002',
-    name: 'Karthik Rajan',
-    dob: '2007-06-05', // 19 yrs post-matric student
-    gender: 'male',
-    maritalStatus: 'single',
-    relationToHead: 'Son',
-    casteCategory: 'OBC',
-    isFisherFamily: false,
-    occupation: 'student',
-    monthlyIncome: 0,
-    isTaxPayer: false,
-    hasEpfEsi: false,
-    hasServicePension: false,
-    onOtherPension: false,
-    disabilityType: 'None',
-    disabilityPct: 0,
-    isBedridden: false,
-    isPregnant: false,
-    livingChildrenCount: 0,
-    institutionalDeliveryPlanned: false,
-    chronicConditions: [],
-    isStudying: true,
-    courseLevel: 'B.Sc Computer Science',
-    aadhaarLast4: '7742',
-    heldDocuments: ['Aadhaar Card', 'Caste Certificate', 'Bonafide Student Certificate'],
-    schemesReceived: [],
-    vaccinesGiven: ['All childhood doses'],
-  },
-  {
-    id: 'mem_006',
-    householdId: 'hh_003',
-    name: 'Fathima Beevi',
-    dob: '1953-04-02', // 73 yrs bedridden
-    gender: 'female',
-    maritalStatus: 'widowed',
-    relationToHead: 'Head',
-    casteCategory: 'GENERAL',
-    isFisherFamily: false,
-    occupation: 'unemployed',
-    monthlyIncome: 0,
-    isTaxPayer: false,
-    hasEpfEsi: false,
-    hasServicePension: false,
-    onOtherPension: true,
-    disabilityType: 'Locomotor / Stroke',
-    disabilityPct: 75,
-    isBedridden: true,
-    carerName: 'Suhara P.',
-    isPregnant: false,
-    livingChildrenCount: 3,
-    institutionalDeliveryPlanned: false,
-    chronicConditions: ['BP', 'DM'],
-    isStudying: false,
-    aadhaarLast4: '6510',
-    heldDocuments: ['Aadhaar Card', 'Disability Certificate', 'Medical Certificate (Bedridden)'],
-    schemesReceived: ['Widow Pension'],
-    vaccinesGiven: [],
-  },
-  {
-    id: 'mem_007',
-    householdId: 'hh_003',
-    name: 'Suhara P.',
-    dob: '1973-09-15', // 53 yrs unmarried caregiver
-    gender: 'female',
-    maritalStatus: 'unmarried',
-    relationToHead: 'Daughter',
-    casteCategory: 'GENERAL',
-    isFisherFamily: false,
-    occupation: 'unorganised',
-    monthlyIncome: 6500,
-    isTaxPayer: false,
-    hasEpfEsi: false,
-    hasServicePension: false,
-    onOtherPension: false,
-    disabilityType: 'None',
-    disabilityPct: 0,
-    isBedridden: false,
-    isPregnant: false,
-    livingChildrenCount: 0,
-    institutionalDeliveryPlanned: false,
-    chronicConditions: [],
-    isStudying: false,
-    aadhaarLast4: '2298',
-    heldDocuments: ['Aadhaar Card', 'Ration Card'],
-    schemesReceived: [],
-    vaccinesGiven: [],
-  },
-];
+    doses: [],
+    ...extra,
+  });
 
-export const SEED_APPLICATIONS: Application[] = [
-  {
-    id: 'app_001',
-    memberId: 'mem_001',
-    householdId: 'hh_001',
-    memberName: 'Lakshmi Amma',
-    schemeId: 'widow_pension',
-    schemeName: 'Widow Pension',
-    status: 'verified',
-    appliedOn: '2026-11-05',
-    verifiedOn: '2026-11-22',
-    ocrVerifiedDocs: ['Ration Card', 'Death Certificate of Husband'],
-  },
-  {
-    id: 'app_002',
-    memberId: 'mem_001',
-    householdId: 'hh_001',
-    memberName: 'Lakshmi Amma',
-    schemeId: 'life_mission',
-    schemeName: 'LIFE Mission Housing',
-    status: 'applied',
-    appliedOn: '2026-10-15',
-    stuckReason: 'Waiting for Income Certificate (< ₹3L) upload',
-    ocrVerifiedDocs: ['Ration Card'],
-  },
-  {
-    id: 'app_003',
-    memberId: 'mem_003',
-    householdId: 'hh_002',
-    memberName: 'Rajan K.',
-    schemeId: 'pm_kisan',
-    schemeName: 'PM-KISAN',
-    status: 'paid',
-    appliedOn: '2026-08-10',
-    verifiedOn: '2026-08-25',
-    sanctionedOn: '2026-09-10',
-    paidOn: '2026-10-01',
-    renewOn: '2027-03-31',
-    ocrVerifiedDocs: ['Land Tax Receipt / Record', 'Aadhaar Card'],
-  },
-  {
-    id: 'app_004',
-    memberId: 'mem_006',
-    householdId: 'hh_003',
-    memberName: 'Fathima Beevi',
-    schemeId: 'aswasakiranam',
-    schemeName: 'Aswasakiranam',
-    status: 'sanctioned',
-    appliedOn: '2026-10-01',
-    verifiedOn: '2026-10-20',
-    sanctionedOn: '2026-11-18',
-    ocrVerifiedDocs: ['Medical Certificate (Bedridden)', 'Disability Certificate'],
-  },
-];
+  const child = (id: string, hh: string, name: string, dob: string, extra: Partial<Member>): Member =>
+    member(id, hh, name, dob, { maritalStatus: 'single', occupation: 'none', relationToHead: 'Child', ...extra });
 
-export const SEED_VACCINATIONS: VaccinationRecord[] = [
-  {
-    id: 'vac_001',
-    memberId: 'mem_004',
-    householdId: 'hh_002',
-    memberName: 'Meera Rajan',
-    ward: 'Ward 4',
-    vaccine: 'MR-1 (Measles-Rubella)',
-    doseNo: 1,
-    dueDate: '2026-12-06',
-    status: 'Escalated',
-    escalationLevel: 3,
-    daysOverdue: 8,
-  },
-  {
-    id: 'vac_002',
-    memberId: 'mem_004',
-    householdId: 'hh_002',
-    memberName: 'Meera Rajan',
-    ward: 'Ward 4',
-    vaccine: 'Vitamin A (Dose 1)',
-    doseNo: 1,
-    dueDate: '2026-12-10',
-    status: 'Overdue',
-    escalationLevel: 2,
-    daysOverdue: 4,
-  },
-  {
-    id: 'vac_003',
-    memberId: 'mem_004',
-    householdId: 'hh_002',
-    memberName: 'Meera Rajan',
-    ward: 'Ward 4',
-    vaccine: 'PCV Booster',
-    doseNo: 3,
-    dueDate: '2026-12-20',
-    status: 'Due',
-    escalationLevel: 1,
-    daysOverdue: 0,
-  },
-  {
-    id: 'vac_004',
-    memberId: 'mem_004',
-    householdId: 'hh_002',
-    memberName: 'Meera Rajan',
-    ward: 'Ward 4',
-    vaccine: 'DPT Booster-1',
-    doseNo: 1,
-    dueDate: '2027-05-10',
-    status: 'Scheduled',
-    escalationLevel: 0,
-    daysOverdue: 0,
-  },
-];
+  const households = [
+    household('hh_001', 'Lakshmi Amma', 'Ward 4', {
+      rationCardType: 'AAY', incomeBand: 'BPL', landCents: 0, houseType: 'kacha', hasLpg: false, phone: '9000000001',
+    }),
+    household('hh_002', 'Rajan K.', 'Ward 4', { landCents: 18, phone: '9000000002', preferredLanguage: 'en' }),
+    household('hh_003', 'Fathima Beevi', 'Ward 5', { landCents: 4, hasPmJaySecc: false, phone: '9000000003', phoneOwner: 'Suhara P.' }),
+    household('hh_004', 'Mary Joseph', 'Ward 4', { rationCardType: 'AAY', incomeBand: 'BPL', landCents: 3, hasPmJaySecc: undefined, phone: '9000000004' }),
+    household('hh_005', 'Suresh Babu', 'Ward 4', { rationCardType: 'BLUE', landCents: 7, houseType: 'pucca', phone: '9000000005', preferredLanguage: 'en' }),
+    household('hh_006', 'Omana Kuttan', 'Ward 4', {
+      rationCardType: 'AAY', incomeBand: 'BPL', landCents: 0, houseType: 'homeless', hasLpg: false, phone: '', smsConsent: false,
+    }),
+    household('hh_007', 'Abdul Rahman', 'Ward 5', { landCents: 6, phone: '9000000007' }),
+    household('hh_008', 'Thomas Varghese', 'Ward 5', {
+      rationCardType: 'WHITE', incomeBand: 'MIDDLE', landCents: 32, houseType: 'pucca', hasPmJaySecc: false, phone: '9000000008', preferredLanguage: 'en',
+    }),
+  ];
 
-export const SEED_PREGNANCIES: PregnancyRecord[] = [
-  {
-    id: 'preg_001',
-    memberId: 'mem_002',
-    householdId: 'hh_001',
-    memberName: 'Anitha M.',
-    ward: 'Ward 4',
-    edd: '2027-02-18',
-    nextAncDate: '2026-12-18',
-    ancDoneCount: 3,
-    ancTotalCount: 4,
-    linkedSchemes: ['PMMVY', 'JSY'],
-    status: 'ANC Due',
-  },
-];
+  const meeraDob = addMonths(ago(5), -9); // nine-month doses fell due five days ago
+  const adilDob = addDays(today, -(14 * 7 + 9)); // fourteen-week doses are nine days late
+  const devikaDob = addDays(addMonths(today, -16), 4); // sixteen-month doses fall due in four days
+  const nihalDob = addMonths(ago(20), -60);
 
-export const SEED_CHRONIC_FOLLOWUPS: ChronicFollowUp[] = [
-  {
-    id: 'chr_001',
-    memberId: 'mem_001',
-    householdId: 'hh_001',
-    memberName: 'Lakshmi Amma',
-    ward: 'Ward 4',
-    condition: 'BP & DM',
-    lastReading: 'BP 148/92 mmHg | FBS 156 mg/dL (04 Dec)',
-    nextVisit: '2026-12-16',
-    refillDue: '2026-12-15',
-    isBedridden: false,
-  },
-  {
-    id: 'chr_002',
-    memberId: 'mem_006',
-    householdId: 'hh_003',
-    memberName: 'Fathima Beevi',
-    ward: 'Ward 5',
-    condition: 'BP & DM',
-    lastReading: 'BP 138/86 mmHg | Palliative visit done (02 Dec)',
-    nextVisit: '2026-12-17',
-    refillDue: '2026-12-19',
-    isBedridden: true,
-  },
-];
+  const members = [
+    member('mem_001', 'hh_001', 'Lakshmi Amma', '1958-05-14', {
+      maritalStatus: 'widowed', casteCategory: 'SC', occupation: 'agri_worker', monthlyIncome: 1500, livingChildrenCount: 2,
+      chronicConditions: ['BP', 'DM'], aadhaarLast4: '4821',
+      documents: docs(DOC.aadhaar, DOC.ration, DOC.death, DOC.bank, [DOC.income, ago(25)]),
+    }),
+    member('mem_002', 'hh_001', 'Anitha M.', '1996-08-20', {
+      relationToHead: 'Daughter-in-law', casteCategory: 'SC', isPregnant: true, edd: ahead(82), livingChildrenCount: 0,
+      institutionalDeliveryPlanned: true, ancVisits: [{ visitNo: 1, doneOn: ago(110) }, { visitNo: 2, doneOn: ago(55) }],
+      aadhaarLast4: '9104', documents: docs(DOC.aadhaar, DOC.mcp, DOC.ration, DOC.bank),
+    }),
+    member('mem_003', 'hh_002', 'Rajan K.', '1984-03-11', {
+      gender: 'male', occupation: 'farmer', monthlyIncome: 9500, livingChildrenCount: 2, aadhaarLast4: '3319',
+      documents: docs(DOC.aadhaar, DOC.land, DOC.bank, DOC.ration),
+    }),
+    child('mem_004', 'hh_002', 'Meera Rajan', meeraDob, {
+      relationToHead: 'Daughter', documents: docs(DOC.birth, DOC.mcp), doses: dosesUpTo(meeraDob, 4),
+    }),
+    member('mem_005', 'hh_002', 'Karthik Rajan', yearsOld(19), {
+      gender: 'male', maritalStatus: 'unmarried', relationToHead: 'Son', occupation: 'student', isStudying: true, educationLevel: 'degree',
+      courseLevel: 'BSc Computer Science', aadhaarLast4: '7742', documents: docs(DOC.aadhaar, DOC.caste, DOC.bonafide, DOC.bank),
+    }),
+    member('mem_008', 'hh_002', 'Sindhu Rajan', '1987-01-22', {
+      relationToHead: 'Wife', livingChildrenCount: 2, aadhaarLast4: '5530', documents: docs(DOC.aadhaar, DOC.ration, DOC.bank),
+    }),
+    member('mem_006', 'hh_003', 'Fathima Beevi', '1953-04-02', {
+      maritalStatus: 'widowed', casteCategory: 'GENERAL', occupation: 'unemployed', onOtherPension: true, disabilityType: 'Stroke',
+      disabilityPct: 75, isBedridden: true, carerName: 'Suhara P.', livingChildrenCount: 3, chronicConditions: ['BP', 'DM'],
+      aadhaarLast4: '6510', documents: docs(DOC.aadhaar, DOC.ration, [DOC.disability, ahead(700)], DOC.bedridden, DOC.carerAadhaar, DOC.bank),
+      schemesReceived: ['widow_pension'],
+    }),
+    member('mem_007', 'hh_003', 'Suhara P.', '1973-09-15', {
+      maritalStatus: 'unmarried', relationToHead: 'Daughter', casteCategory: 'GENERAL', occupation: 'unorganised', monthlyIncome: 6500,
+      livingChildrenCount: 0, aadhaarLast4: '2298', documents: docs(DOC.aadhaar, DOC.ration),
+    }),
+    member('mem_009', 'hh_004', 'Mary Joseph', '1961-11-30', {
+      maritalStatus: 'deserted', casteCategory: 'OBC', occupation: 'unemployed', isTaxPayer: undefined, onOtherPension: undefined,
+      chronicConditions: ['BP'], aadhaarLast4: '1187', documents: docs(DOC.aadhaar, DOC.ration, [DOC.income, ahead(18)]),
+    }),
+    child('mem_010', 'hh_004', 'Nihal Joseph', nihalDob, {
+      gender: 'male', relationToHead: 'Grandson', doses: dosesUpTo(nihalDob, 58), documents: docs(DOC.birth, DOC.mcp),
+    }),
+    member('mem_011', 'hh_005', 'Suresh Babu', '1990-07-08', {
+      gender: 'male', occupation: 'unorganised', monthlyIncome: 11000, hasEpfEsi: undefined, livingChildrenCount: 1, aadhaarLast4: '9043',
+      documents: docs(DOC.aadhaar, DOC.bank, DOC.ration),
+    }),
+    member('mem_012', 'hh_005', 'Remya Suresh', '1994-02-17', {
+      relationToHead: 'Wife', isPregnant: true, edd: ahead(190), livingChildrenCount: 1, institutionalDeliveryPlanned: true,
+      aadhaarLast4: '6621', documents: docs(DOC.aadhaar, DOC.mcp),
+    }),
+    child('mem_013', 'hh_005', 'Devika Suresh', devikaDob, {
+      relationToHead: 'Daughter', doses: dosesUpTo(devikaDob, 10), documents: docs(DOC.birth, DOC.mcp),
+    }),
+    member('mem_014', 'hh_006', 'Omana Kuttan', '1949-06-03', {
+      maritalStatus: 'widowed', casteCategory: 'ST', occupation: 'agri_worker', isBedridden: true, chronicConditions: ['BP'],
+      livingChildrenCount: 0, aadhaarLast4: '3075', documents: docs(DOC.aadhaar, DOC.ration),
+    }),
+    member('mem_015', 'hh_007', 'Abdul Rahman', '1986-12-05', {
+      gender: 'male', casteCategory: 'OBC', occupation: 'unorganised', monthlyIncome: 13000, livingChildrenCount: 2, aadhaarLast4: '8816',
+      documents: docs(DOC.aadhaar, DOC.bank, DOC.ration),
+    }),
+    member('mem_016', 'hh_007', 'Shahina Rahman', '1991-05-19', {
+      relationToHead: 'Wife', livingChildrenCount: 2, aadhaarLast4: '7093', documents: docs(DOC.aadhaar, DOC.ration),
+    }),
+    child('mem_017', 'hh_007', 'Adil Rahman', adilDob, {
+      gender: 'male', relationToHead: 'Son', doses: dosesUpTo(adilDob, 2.5), documents: docs(DOC.birth, DOC.mcp),
+    }),
+    member('mem_018', 'hh_008', 'Thomas Varghese', '1954-09-09', {
+      gender: 'male', casteCategory: 'GENERAL', occupation: 'none', hasServicePension: true, isTaxPayer: true, chronicConditions: ['DM'],
+      aadhaarLast4: '5408', documents: docs(DOC.aadhaar, DOC.ration, DOC.bank),
+    }),
+  ];
 
-export const SEED_REMINDERS: ReminderLog[] = [
-  {
-    id: 'rem_001',
-    targetId: 'vac_001',
-    targetLabel: 'Meera Rajan — MR-1',
-    level: 1,
-    channel: 'SMS',
-    recipient: '9447123456 (Rajan K.)',
-    message: 'Sahaaya AI: Meera Rajan MR-1 vaccine due on 2026-12-06 at Mulanthuruthy Sub-Centre.',
-    sentAt: '2026-11-29 09:00',
-    status: 'Sent',
-  },
-  {
-    id: 'rem_002',
-    targetId: 'vac_001',
-    targetLabel: 'Meera Rajan — MR-1 (+3d)',
-    level: 2,
-    channel: 'App Alert',
-    recipient: 'ASHA Sunitha M. (Ward 4)',
-    message: 'Overdue +3 days: Follow up Meera Rajan (HH #002) for MR-1 dose.',
-    sentAt: '2026-12-09 09:00',
-    status: 'Sent',
-  },
-  {
-    id: 'rem_003',
-    targetId: 'vac_001',
-    targetLabel: 'Meera Rajan — MR-1 (+7d)',
-    level: 3,
-    channel: 'Dashboard',
-    recipient: 'Health Inspector (PHC Mulanthuruthy)',
-    message: 'ESCALATED (+7d): MR-1 dose pending for Meera Rajan (Ward 4).',
-    sentAt: '2026-12-13 09:00',
-    status: 'Sent',
-  },
-];
+  const STAGES: ApplicationStatus[] = ['recommended', 'applied', 'verified', 'sanctioned', 'paid'];
+  /** Days ago that "applied", "verified", "sanctioned" and "paid" were reached. */
+  const application = (id: string, memberId: string, householdId: string, schemeId: string, reached: number[]): Application => ({
+    id,
+    memberId,
+    householdId,
+    schemeId,
+    status: STAGES[reached.length],
+    history: reached.map((d, i) => ({ status: STAGES[i + 1], on: ago(d) })),
+  });
 
-export const SEED_GRIEVANCES: Grievance[] = [
-  {
-    id: 'grv_001',
-    householdId: 'hh_001',
-    householdLabel: 'Lakshmi Amma (Ward 4)',
-    ward: 'Ward 4',
-    applicationId: 'app_002',
-    category: 'Delay',
-    text: 'LIFE Mission application pending verification since October.',
-    status: 'Assigned',
-    assignedTo: 'Panchayat Clerk (Ward 4)',
-    createdAt: '2026-12-05',
-  },
-  {
-    id: 'grv_002',
-    householdId: 'hh_003',
-    householdLabel: 'Fathima Beevi (Ward 5)',
-    ward: 'Ward 5',
-    category: 'Missing Benefit',
-    text: 'Aswasakiranam sanctioned in November; bank credit not yet received.',
-    status: 'Open',
-    assignedTo: 'ASHA Ward 5',
-    createdAt: '2026-12-11',
-  },
-];
+  const applications: Application[] = [
+    application('app_001', 'mem_001', 'hh_001', 'widow_pension', [54, 37]),
+    application('app_002', 'mem_001', 'hh_001', 'life_mission', [75]),
+    { ...application('app_003', 'mem_003', 'hh_002', 'pm_kisan', [141, 126, 110, 89]) },
+    application('app_004', 'mem_006', 'hh_003', 'aswasakiranam', [89, 70, 41]),
+    application('app_005', 'mem_005', 'hh_002', 'egrantz', [12]),
+    { ...application('app_006', 'mem_006', 'hh_003', 'widow_pension', [420, 400, 380, 362]), renewOn: ahead(3) },
+    application('app_007', 'mem_015', 'hh_007', 'kasp_pmjay', [20, 8]),
+  ];
 
-export const SEED_AUDIT_LOG: AuditLogEntry[] = [
-  {
-    id: 'aud_001',
-    actorRole: 'ASHA',
-    action: 'BATCH_SYNC',
-    details: 'Synced 3 households and 7 members with idempotent UUID upserts.',
-    timestamp: '2026-12-12T11:05:00Z',
-  },
-  {
-    id: 'aud_002',
-    actorRole: 'ADMIN',
-    action: 'RULE_ACTIVE',
-    details: 'Loaded 19 versioned scheme eligibility rules (JSON).',
-    timestamp: '2026-12-12T11:06:00Z',
-  },
-];
+  const chronicFollowUps: ChronicFollowUp[] = [
+    {
+      id: 'chr_001', memberId: 'mem_001', householdId: 'hh_001', nextVisit: ago(4), refillDue: ahead(2),
+      readings: [
+        { on: ago(94), systolic: 156, diastolic: 96, sugar: 171 },
+        { on: ago(64), systolic: 152, diastolic: 94, sugar: 163 },
+        { on: ago(34), systolic: 148, diastolic: 92, sugar: 156 },
+      ],
+    },
+    {
+      id: 'chr_002', memberId: 'mem_006', householdId: 'hh_003', nextVisit: ahead(5), refillDue: ahead(9),
+      readings: [{ on: ago(27), systolic: 138, diastolic: 86, note: 'Palliative visit done' }],
+    },
+    { id: 'chr_003', memberId: 'mem_009', householdId: 'hh_004', nextVisit: ahead(12), refillDue: ahead(16), readings: [{ on: ago(18), systolic: 142, diastolic: 88 }] },
+    { id: 'chr_004', memberId: 'mem_014', householdId: 'hh_006', nextVisit: ago(8), refillDue: ago(1), readings: [{ on: ago(38), systolic: 150, diastolic: 90 }] },
+    { id: 'chr_005', memberId: 'mem_018', householdId: 'hh_008', nextVisit: ahead(20), refillDue: ahead(14), readings: [{ on: ago(10), sugar: 142 }] },
+  ];
 
-export interface OcrSampleDocument {
-  id: string;
-  label: string;
-  docType: string;
-  rawText: string;
-  extractedFields: {
-    rationCardType?: 'AAY' | 'PHH' | 'BLUE' | 'WHITE';
-    incomeBand?: 'BPL' | 'LOW' | 'MIDDLE';
-    disabilityPct?: number;
-    aadhaarLast4?: string;
-    memberName?: string;
-  };
-  confidence: number;
+  const grievances: Grievance[] = [
+    {
+      id: 'grv_001', householdId: 'hh_001', ward: 'Ward 4', applicationId: 'app_002', category: 'Delay',
+      text: 'LIFE Mission application has not moved since October.', status: 'Assigned', assignedTo: 'Panchayat clerk', createdAt: ago(24),
+    },
+    {
+      id: 'grv_002', householdId: 'hh_003', ward: 'Ward 5', applicationId: 'app_004', category: 'Missing Benefit',
+      text: 'Aswasakiranam was sanctioned but the money has not reached the bank account.', status: 'Open', createdAt: ago(18),
+    },
+    {
+      id: 'grv_003', householdId: 'hh_002', ward: 'Ward 4', category: 'Wrong Data', text: 'Ration card shows the wrong ward number.',
+      status: 'Resolved', assignedTo: 'Panchayat clerk', createdAt: ago(46), closedOn: ago(31), resolution: 'Corrected in the ration card database.',
+    },
+  ];
+
+  return { households, members, applications, chronicFollowUps, grievances };
 }
 
-export const OCR_SAMPLE_DOCUMENTS: OcrSampleDocument[] = [
-  {
-    id: 'ocr_ration',
-    label: 'Kerala Ration Card (AAY Yellow)',
-    docType: 'Ration Card',
-    rawText:
-      'GOVT OF KERALA - CIVIL SUPPLIES\nCard Type: AAY (Antyodaya Anna Yojana)\nCard No: 1734092811\nHead: LAKSHMI AMMA\nWard: 04, Mulanthuruthy\nIncome Category: BPL',
-    extractedFields: {
-      rationCardType: 'AAY',
-      incomeBand: 'BPL',
-      memberName: 'Lakshmi Amma',
+/** Sample certificate text for the scan demo. The names match the demo families. */
+export function certificateSamples(today: string): { id: string; en: string; ml: string; text: string }[] {
+  const dmy = (iso: string) => iso.split('-').reverse().join('-');
+  return [
+    {
+      id: 'ration', en: 'Ration card', ml: 'റേഷൻ കാർഡ്',
+      text: 'GOVERNMENT OF KERALA - CIVIL SUPPLIES\nRATION CARD\nCard Type: AAY\nHead: LAKSHMI AMMA\nWard: 04, Mulanthuruthy',
     },
-    confidence: 0.94,
-  },
-  {
-    id: 'ocr_income',
-    label: 'Village Office Income Certificate',
-    docType: 'Income Certificate',
-    rawText:
-      'REVENUE DEPARTMENT - KERALA\nCertificate No: INC/EKM/2026/88412\nApplicant: LAKSHMI AMMA\nAnnual Family Income: Rs. 28,000/- (Below ₹3L / LOW)\nValid Until: 31-03-2027',
-    extractedFields: {
-      incomeBand: 'LOW',
-      memberName: 'Lakshmi Amma',
+    {
+      id: 'income', en: 'Income certificate', ml: 'വരുമാന സർട്ടിഫിക്കറ്റ്',
+      text: `REVENUE DEPARTMENT - KERALA\nINCOME CERTIFICATE\nApplicant: LAKSHMI AMMA\nAnnual Family Income: Rs. 28,000/-\nValid Until: ${dmy(addDays(today, 330))}`,
     },
-    confidence: 0.91,
-  },
-  {
-    id: 'ocr_disability',
-    label: 'UDID Medical Disability Certificate',
-    docType: 'Disability Certificate (UDID / Medical Board)',
-    rawText:
-      'UNIQUE DISABILITY ID (GOVT OF INDIA)\nName: FATHIMA BEEVI\nDisability Type: Locomotor Impairment\nPercentage of Disability: 75%\nAadhaar Ref: XXXX-XXXX-6510',
-    extractedFields: {
-      disabilityPct: 75,
-      aadhaarLast4: '6510',
-      memberName: 'Fathima Beevi',
+    {
+      id: 'income_old', en: 'Expired income certificate', ml: 'കാലാവധി കഴിഞ്ഞ സർട്ടിഫിക്കറ്റ്',
+      text: `REVENUE DEPARTMENT - KERALA\nINCOME CERTIFICATE\nApplicant: MARY JOSEPH\nAnnual Family Income: Rs. 41,000/-\nValid Until: ${dmy(addDays(today, -60))}`,
     },
-    confidence: 0.96,
-  },
-];
+    {
+      id: 'disability', en: 'Disability certificate', ml: 'ഭിന്നശേഷി സർട്ടിഫിക്കറ്റ്',
+      text: 'UNIQUE DISABILITY ID (UDID)\nName: FATHIMA BEEVI\nDisability Type: Locomotor\nPercentage of Disability: 75%\nAadhaar Ref: XXXX-XXXX-6510',
+    },
+  ];
+}

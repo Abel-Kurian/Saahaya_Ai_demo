@@ -16,10 +16,14 @@ export type Occupation =
   | 'govt_employee'
   | 'unemployed'
   | 'homemaker'
-  | 'student';
+  | 'student'
+  | 'none';
+export type EducationLevel = 'school' | 'higher_secondary' | 'diploma' | 'degree' | 'postgraduate';
+export type ChronicCondition = 'BP' | 'DM';
 
 export type SyncStatus = 'synced' | 'pending';
 
+/** Optional fields mean "not asked yet". The rules engine reports them as missing information. */
 export interface Household {
   id: string;
   headName: string;
@@ -28,10 +32,10 @@ export interface Household {
   areaType: AreaType;
   rationCardType: RationCardType;
   incomeBand: IncomeBand;
-  landCents: number;
+  landCents?: number;
   houseType: HouseType;
-  hasLpg: boolean;
-  hasPmJaySecc: boolean;
+  hasLpg?: boolean;
+  hasPmJaySecc?: boolean;
   phone: string;
   phoneOwner: string;
   preferredLanguage: Language;
@@ -40,6 +44,25 @@ export interface Household {
   consentDate: string;
   updatedAt: string;
   syncStatus: SyncStatus;
+}
+
+export interface HeldDocument {
+  type: string;
+  /** YYYY-MM-DD. Absent when the document does not expire. */
+  validUntil?: string;
+  source: 'seen' | 'scan';
+  addedOn: string;
+}
+
+export interface DoseGiven {
+  doseId: string;
+  /** Absent when the card shows the dose but the date is unreadable. */
+  givenOn?: string;
+}
+
+export interface AncVisit {
+  visitNo: number;
+  doneOn: string;
 }
 
 export interface Member {
@@ -53,26 +76,29 @@ export interface Member {
   casteCategory: CasteCategory;
   isFisherFamily: boolean;
   occupation: Occupation;
-  monthlyIncome: number;
-  isTaxPayer: boolean;
-  hasEpfEsi: boolean;
-  hasServicePension: boolean;
-  onOtherPension: boolean;
+  monthlyIncome?: number;
+  isTaxPayer?: boolean;
+  hasEpfEsi?: boolean;
+  hasServicePension?: boolean;
+  onOtherPension?: boolean;
   disabilityType: string;
   disabilityPct: number;
   isBedridden: boolean;
   carerName?: string;
   isPregnant: boolean;
   edd?: string; // Expected delivery date YYYY-MM-DD
-  livingChildrenCount: number;
-  institutionalDeliveryPlanned: boolean;
-  chronicConditions: ('BP' | 'DM')[];
+  ancVisits: AncVisit[];
+  livingChildrenCount?: number;
+  secondChildIsGirl?: boolean;
+  institutionalDeliveryPlanned?: boolean;
+  chronicConditions: ChronicCondition[];
   isStudying: boolean;
+  educationLevel?: EducationLevel;
   courseLevel?: string;
   aadhaarLast4: string;
-  heldDocuments: string[];
+  documents: HeldDocument[];
   schemesReceived: string[];
-  vaccinesGiven: string[];
+  doses: DoseGiven[];
 }
 
 export type SchemeCategory =
@@ -85,6 +111,9 @@ export type SchemeCategory =
   | 'Livelihood'
   | 'Education';
 
+/** Whether a citizen can actually apply today, separate from whether they meet the criteria. */
+export type SchemeAvailability = 'open' | 'on_hold' | 'not_in_state';
+
 export interface Scheme {
   id: string;
   name: string;
@@ -93,19 +122,33 @@ export interface Scheme {
   category: SchemeCategory;
   benefit: string;
   benefitMl: string;
+  /** Rough monthly worth, used only to order results. */
   monthlyValueInr: number;
-  docsRequired: string[];
+  /** One application covers the whole household, so it is counted once per household. */
+  perHousehold?: boolean;
+  /** Only one social security pension is normally paid per person. */
+  isSocialPension?: boolean;
+  /** Given automatically at the health centre, so there is nothing to apply for. */
+  noApplication?: boolean;
+  /** Months between renewals or annual mustering. */
+  renewalMonths?: number;
   whereToApply: string;
+  availability: SchemeAvailability;
   statusNote?: string;
+  statusNoteMl?: string;
+  /** Date the amount and status were last checked against a public source. */
+  lastChecked?: string;
 }
 
 export type RuleOperator = '=' | '!=' | '>=' | '<=' | '>' | '<' | 'in' | 'not_in';
+export type RuleValue = string | number | boolean | (string | number)[];
+export type RuleGroup = 'all' | 'any' | 'none';
 
 export interface RuleCondition {
   scope: 'member' | 'household';
   field: string;
   op: RuleOperator;
-  value: string | number | boolean | (string | number)[];
+  value: RuleValue;
   label: string;
 }
 
@@ -115,6 +158,7 @@ export interface EligibilityRule {
   version: number;
   active: boolean;
   effectiveFrom: string;
+  effectiveTo?: string;
   all: RuleCondition[];
   any?: RuleCondition[];
   none?: RuleCondition[];
@@ -123,140 +167,147 @@ export interface EligibilityRule {
 }
 
 export type EligibilityOutcome = 'eligible' | 'missing_info' | 'not_eligible';
+export type CheckStatus = 'pass' | 'fail' | 'missing';
+
+/** One line of the explanation: which condition was checked and how it came out. */
+export interface ConditionCheck {
+  group: RuleGroup;
+  condition: RuleCondition;
+  status: CheckStatus;
+}
+
+export interface RankFactor {
+  factor: 'value' | 'urgency' | 'documents' | 'missing' | 'vulnerability' | 'income' | 'age';
+  /** Change in the ensemble score, in points, when this factor is replaced by the average. */
+  points: number;
+}
 
 export interface MlRankingInfo {
   ensemblePct: number;
   rfPct: number;
   gbPct: number;
   nnPct: number;
-  drivers: string[];
+  factors: RankFactor[];
 }
 
 export interface EligibilityResult {
   scheme: Scheme;
   ruleVersion: number;
   outcome: EligibilityOutcome;
+  checks: ConditionCheck[];
   matchedReasons: string[];
   failedReasons: string[];
   missingFields: string[];
   docsRequired: string[];
   docsHeld: string[];
+  docsExpired: string[];
   score: number;
   mlRanking?: MlRankingInfo;
 }
 
-export type ApplicationStatus =
-  | 'recommended'
-  | 'applied'
-  | 'verified'
-  | 'sanctioned'
-  | 'paid';
+export type ApplicationStatus = 'recommended' | 'applied' | 'verified' | 'sanctioned' | 'paid';
 
 export interface Application {
   id: string;
   memberId: string;
   householdId: string;
-  memberName: string;
   schemeId: string;
-  schemeName: string;
   status: ApplicationStatus;
-  appliedOn?: string;
-  verifiedOn?: string;
-  sanctionedOn?: string;
-  paidOn?: string;
+  /** One entry per stage reached, oldest first. */
+  history: { status: ApplicationStatus; on: string }[];
   renewOn?: string;
-  stuckReason?: string;
-  ocrVerifiedDocs: string[];
 }
 
-export type VaccineStatus = 'Scheduled' | 'Due' | 'Overdue' | 'Escalated' | 'Given';
+export type CareStatus =
+  | 'Scheduled'
+  | 'Due'
+  | 'Overdue'
+  | 'Escalated'
+  | 'Given'
+  /** Past the upper age for the vaccine. The health centre decides what to do. */
+  | 'Closed';
+
+export type CareKind = 'vaccine' | 'anc' | 'visit' | 'refill' | 'renewal';
+
+/** Anything with a due date that follows the parent > ASHA > health inspector chain. */
+export interface CareEvent {
+  id: string;
+  kind: CareKind;
+  memberId: string;
+  householdId: string;
+  title: string;
+  titleMl: string;
+  dueDate: string;
+  doneOn?: string;
+  status: CareStatus;
+  daysOverdue: number;
+  level: 0 | 1 | 2 | 3;
+  /** Set when an earlier dose has to be given first. */
+  waitingFor?: string;
+}
 
 export interface ReminderLog {
   id: string;
-  targetId: string;
-  targetLabel: string;
-  level: 1 | 2 | 3; // L1 Parent, L2 ASHA, L3 Health Inspector
-  channel: 'SMS' | 'Printed Card' | 'App Alert' | 'Dashboard';
+  eventId: string;
+  memberId: string;
+  householdId: string;
+  title: string;
+  level: 1 | 2 | 3; // L1 family, L2 ASHA, L3 Health Inspector
+  channel: 'SMS' | 'Printed card' | 'App alert' | 'Dashboard';
   recipient: string;
   message: string;
-  sentAt: string;
+  sentOn: string;
   status: 'Sent' | 'Closed';
 }
 
-export interface VaccinationRecord {
-  id: string;
-  memberId: string;
-  householdId: string;
-  memberName: string;
-  ward: string;
-  vaccine: string;
-  doseNo: number;
-  dueDate: string;
-  givenOn?: string;
-  status: VaccineStatus;
-  escalationLevel: 0 | 1 | 2 | 3;
-  daysOverdue: number;
-}
-
-export interface PregnancyRecord {
-  id: string;
-  memberId: string;
-  householdId: string;
-  memberName: string;
-  ward: string;
-  edd: string;
-  nextAncDate: string;
-  ancDoneCount: number;
-  ancTotalCount: number;
-  linkedSchemes: string[];
-  status: 'On Track' | 'ANC Due' | 'Overdue';
+export interface ChronicReading {
+  on: string;
+  systolic?: number;
+  diastolic?: number;
+  sugar?: number;
+  note?: string;
 }
 
 export interface ChronicFollowUp {
   id: string;
   memberId: string;
   householdId: string;
-  memberName: string;
-  ward: string;
-  condition: 'BP' | 'DM' | 'BP & DM';
-  lastReading: string;
+  readings: ChronicReading[];
   nextVisit: string;
   refillDue: string;
-  isBedridden: boolean;
 }
 
 export type GrievanceStatus = 'Open' | 'Assigned' | 'Resolved';
+export type GrievanceCategory = 'Rejected Application' | 'Wrong Data' | 'Missing Benefit' | 'Delay';
 
 export interface Grievance {
   id: string;
   householdId: string;
-  householdLabel: string;
   ward: string;
   applicationId?: string;
-  category: 'Rejected Application' | 'Wrong Data' | 'Missing Benefit' | 'Delay';
+  category: GrievanceCategory;
   text: string;
   status: GrievanceStatus;
-  assignedTo: string;
+  assignedTo?: string;
   createdAt: string;
   closedOn?: string;
+  resolution?: string;
 }
 
 export interface SchemeAlert {
   id: string;
   schemeId: string;
-  schemeName: string;
   ruleVersion: number;
-  changeType: 'Rule Updated' | 'New Scheme Published';
+  changeType: 'Rule updated' | 'New scheme';
   recheckedAt: string;
-  newlyEligibleCount: number;
-  newlyEligibleNames: string[];
+  newlyEligible: { memberId: string; householdId: string }[];
+  noLongerEligibleCount: number;
 }
 
 export interface OutboxItem {
   id: string;
-  entityType: 'household' | 'member' | 'vaccine' | 'application' | 'grievance';
+  entityType: 'household' | 'member' | 'care' | 'application' | 'grievance';
   entityId: string;
-  action: 'UPSERT' | 'MARK_GIVEN' | 'UPDATE_STATUS';
   summary: string;
   createdAt: string;
 }
@@ -269,10 +320,12 @@ export interface AuditLogEntry {
   timestamp: string;
 }
 
+export type ChatTag = 'ANSWER' | 'REFUSED' | 'EMERGENCY' | 'GRIEVANCE' | 'SMS' | 'HANDOFF';
+
 export interface ChatMessage {
   id: string;
   sender: 'user' | 'bot';
   text: string;
-  tag?: 'DB-GROUNDED' | 'REFUSED-POLICY' | 'EMERGENCY-108' | 'GRIEVANCE-LOGGED' | 'SMS-KEYWORD';
+  tag?: ChatTag;
   timestamp: string;
 }

@@ -1,302 +1,326 @@
-import React, { useState } from 'react';
-import {
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TextInput,
-  View,
-} from 'react-native';
-import { COLORS, sharedStyles } from '../theme';
-import {
-  ChronicFollowUp,
-  Language,
-  PregnancyRecord,
-  ReminderLog,
-  VaccinationRecord,
-} from '../types/models';
-import { t } from '../utils/i18n';
+import React, { useMemo, useState } from 'react';
+import { Pressable, StyleSheet, View } from 'react-native';
+import { Badge, Banner, Button, Card, Chips, Empty, Field, Icon, Input, PageHeader, Row, Screen, Section, Sheet, Tabs, Text } from '../components/ui';
+import { readDate } from '../components/MemberFields';
+import { allCareEvents, ancEvents, IMMUNIZATION_SCHEDULE, isOpen, pregnancyWeek, vaccineEvents } from '../engine/careSchedule';
+import { completeCare, recordBirth, recordReading, undoCare } from '../store/actions';
+import { useStore } from '../store/AppStore';
+import { COLORS, Tone } from '../theme';
+import { CareEvent, CareStatus, ChronicFollowUp, Member } from '../types/models';
+import { ageInMonths, ageInYears, formatDate } from '../utils/dates';
+import { CARE_TEXT, pick, useLanguage } from '../utils/i18n';
 
-interface CareScreenProps {
-  language: Language;
-  vaccinations: VaccinationRecord[];
-  pregnancies: PregnancyRecord[];
-  chronicFollowUps: ChronicFollowUp[];
-  reminders: ReminderLog[];
-  onMarkVaccineGiven: (vacId: string) => void;
-  onSimulateDailyScheduler: () => void;
-  onRecordAncVisit: (pregId: string) => void;
-  onUpdateChronicReading: (chrId: string, reading: string) => void;
-}
+const STATUS_TONE: Record<CareStatus, Tone> = { Scheduled: 'neutral', Due: 'info', Overdue: 'warning', Escalated: 'danger', Given: 'success', Closed: 'neutral' };
+type Tab = 'due' | 'children' | 'mothers' | 'chronic' | 'messages';
 
-export const CareScreen: React.FC<CareScreenProps> = ({
-  language,
-  vaccinations,
-  pregnancies,
-  chronicFollowUps,
-  reminders,
-  onMarkVaccineGiven,
-  onSimulateDailyScheduler,
-  onRecordAncVisit,
-  onUpdateChronicReading,
-}) => {
-  const [subTab, setSubTab] = useState<'vaccines' | 'care' | 'sms'>('vaccines');
-  const [editingChrId, setEditingChrId] = useState<string | null>(null);
-  const [readingDraft, setReadingDraft] = useState('');
+/** Which doses are given now or in the near future, or late. */
+const byUrgency = (a: CareEvent, b: CareEvent) => b.level - a.level || b.daysOverdue - a.daysOverdue || (a.dueDate < b.dueDate ? -1 : 1);
 
-  const getStatusStyle = (status: VaccinationRecord['status']) => {
-    switch (status) {
-      case 'Given':
-        return { bg: COLORS.successLight, fg: COLORS.success };
-      case 'Escalated':
-        return { bg: COLORS.dangerLight, fg: COLORS.danger };
-      case 'Overdue':
-        return { bg: COLORS.warningLight, fg: COLORS.warning };
-      case 'Due':
-        return { bg: COLORS.infoLight, fg: COLORS.info };
-      default:
-        return { bg: '#F3F4F6', fg: COLORS.textMuted };
-    }
-  };
+export function CareScreen({ onOpenHousehold }: { onOpenHousehold?: (householdId: string, memberId?: string) => void }) {
+  const { data, today, session, allowed, advanceDay } = useStore();
+  const { lang, tr } = useLanguage();
+  const [tab, setTab] = useState<Tab>('due');
+  const open = useMemo(() => allCareEvents(data, today).filter(isOpen).sort(byUrgency), [data, today]);
+  const children = data.members.filter((m) => ageInYears(m.dob, today) <= 16);
+  const mothers = data.members.filter((m) => m.isPregnant);
+  // The inspector's list starts with what has reached them.
+  const forInspector = session.role === 'HI';
+  const [onlyEscalated, setOnlyEscalated] = useState(forInspector);
+  const list = onlyEscalated ? open.filter((e) => e.level === 3) : open;
 
   return (
-    <ScrollView style={styles.container} contentContainerStyle={styles.content}>
-      {/* Sub-tab Switcher */}
-      <View style={[sharedStyles.row, { marginBottom: 12 }]}>
-        {[
-          { key: 'vaccines', label: `Vaccines (${vaccinations.filter((v) => v.status !== 'Given').length})` },
-          { key: 'care', label: 'Maternal & Elderly' },
-          { key: 'sms', label: `SMS & Alerts (${reminders.length})` },
-        ].map((tab) => (
-          <Pressable
-            key={tab.key}
-            style={[sharedStyles.pill, subTab === tab.key && sharedStyles.pillActive]}
-            onPress={() => setSubTab(tab.key as 'vaccines' | 'care' | 'sms')}
-          >
-            <Text style={[sharedStyles.pillText, subTab === tab.key && sharedStyles.pillTextActive]}>
-              {tab.label}
-            </Text>
-          </Pressable>
+    <Screen>
+      <PageHeader
+        title={forInspector ? tr('Late care', 'വൈകിയ പരിചരണം') : tr('Health care', 'ആരോഗ്യ പരിചരണം')}
+        subtitle={tr('Reminder a week before, ASHA worker after 3 days, Health Inspector after 7', 'ഒരാഴ്ച മുമ്പ് ഓർമ്മപ്പെടുത്തൽ, 3 ദിവസം വൈകിയാൽ ആശ, 7 ദിവസം വൈകിയാൽ ഹെൽത്ത് ഇൻസ്പെക്ടർ')}
+        action={
+          allowed('care.update') ? (
+            <View style={styles.clock}>
+              <Text v="small">{tr('Demo date', 'ഡെമോ തീയതി')}: {formatDate(today, lang)}</Text>
+              <Button small kind="secondary" label={tr('Next day', 'അടുത്ത ദിവസം')} onPress={() => advanceDay(1)} />
+            </View>
+          ) : undefined
+        }
+      />
+      <Tabs<Tab>
+        value={tab}
+        onChange={setTab}
+        options={[
+          { value: 'due', label: tr('Due and late', 'സമയമായവ'), count: open.length },
+          { value: 'children', label: tr('Children', 'കുട്ടികൾ'), count: children.length },
+          { value: 'mothers', label: tr('Pregnancy', 'ഗർഭകാലം'), count: mothers.length },
+          { value: 'chronic', label: tr('Long-term care', 'ദീർഘകാല പരിചരണം'), count: data.chronicFollowUps.length },
+          { value: 'messages', label: tr('Reminders sent', 'അയച്ച ഓർമ്മപ്പെടുത്തലുകൾ') },
+        ]}
+      />
+
+      {tab === 'due' && (
+        <>
+          {forInspector && (
+            <View style={{ marginBottom: 14 }}>
+              <Chips
+                options={[{ value: 'mine', label: tr('A week or more late', 'ഒരാഴ്ചയിലേറെ വൈകിയവ') }, { value: 'all', label: tr('Everything due', 'എല്ലാം') }]}
+                value={onlyEscalated ? 'mine' : 'all'}
+                onChange={(v) => setOnlyEscalated(v === 'mine')}
+              />
+            </View>
+          )}
+          {list.length === 0 ? (
+            <Empty icon="checkmark-done-outline" title={tr('Nothing is due', 'ഇപ്പോൾ ഒന്നുമില്ല')} />
+          ) : (
+            <Card flush>{list.map((e, i) => <EventRow key={e.id} event={e} first={i === 0} onOpen={onOpenHousehold} />)}</Card>
+          )}
+        </>
+      )}
+      {tab === 'children' && (children.length === 0 ? <Empty icon="happy-outline" title={tr('No children registered', 'കുട്ടികളെ ചേർത്തിട്ടില്ല')} /> : children.map((c) => <ChildCard key={c.id} child={c} />))}
+      {tab === 'mothers' && (mothers.length === 0 ? <Empty icon="heart-outline" title={tr('No pregnancies registered', 'ഗർഭിണികളെ ചേർത്തിട്ടില്ല')} /> : mothers.map((m) => <MotherCard key={m.id} mother={m} />))}
+      {tab === 'chronic' && (
+        <>
+          <Banner>{tr('Readings are kept for the doctor. The app does not interpret them or give medical advice.', 'അളവുകൾ ഡോക്ടർക്ക് വേണ്ടി സൂക്ഷിക്കുന്നു. ആപ്പ് വൈദ്യോപദേശം നൽകുന്നില്ല.')}</Banner>
+          {data.chronicFollowUps.length === 0 && <Empty icon="pulse-outline" title={tr('No one on this list', 'പട്ടികയിൽ ആരുമില്ല')} />}
+          {data.chronicFollowUps.map((c) => <ChronicCard key={c.id} item={c} />)}
+        </>
+      )}
+      {tab === 'messages' && <Messages />}
+    </Screen>
+  );
+}
+
+function useMemberInfo(memberId: string) {
+  const { data } = useStore();
+  const member = data.members.find((m) => m.id === memberId);
+  return { member, household: data.households.find((h) => h.id === member?.householdId) };
+}
+
+function EventRow({ event, first, onOpen }: { event: CareEvent; first: boolean; onOpen?: (householdId: string, memberId?: string) => void }) {
+  const { run, allowed } = useStore();
+  const { lang, tr } = useLanguage();
+  const { member, household } = useMemberInfo(event.memberId);
+  const [reading, setReading] = useState(false);
+  const late = event.daysOverdue;
+  const title = lang === 'ml' ? event.titleMl : event.title;
+  const done = {
+    vaccine: tr('Mark as given', 'നൽകി'),
+    anc: tr('Mark as done', 'പൂർത്തിയായി'),
+    visit: tr('Record visit', 'സന്ദർശനം രേഖപ്പെടുത്തുക'),
+    refill: tr('Refill collected', 'മരുന്ന് വാങ്ങി'),
+    renewal: tr('Mark as renewed', 'പുതുക്കി'),
+  }[event.kind];
+  return (
+    <View style={[styles.event, !first && styles.line]}>
+      <Pressable style={{ flexGrow: 1, flexShrink: 1, flexBasis: 220 }} disabled={!onOpen} onPress={() => onOpen?.(event.householdId, event.memberId)}>
+        <Text v="strong">{title}</Text>
+        <Text v="small" style={{ fontSize: 14 }}>
+          {member?.name}, {household?.ward}. {late > 0 ? tr(`Was due ${formatDate(event.dueDate)}`, `${formatDate(event.dueDate, 'ml')} ആയിരുന്നു`) : tr(`Due ${formatDate(event.dueDate)}`, formatDate(event.dueDate, 'ml'))}
+        </Text>
+      </Pressable>
+      <Badge tone={STATUS_TONE[event.status]} label={late > 0 ? tr(`${late} ${late === 1 ? 'day' : 'days'} late`, `${late} ദിവസം വൈകി`) : pick(lang, CARE_TEXT[event.status])} />
+      {allowed('care.update') && (
+        <Button small kind="secondary" label={done} onPress={() => (event.kind === 'visit' ? setReading(true) : run((d, t) => completeCare(d, t, event), tr(`${event.title} recorded for ${member?.name}`, `${member?.name} – ${event.titleMl} രേഖപ്പെടുത്തി`)))} />
+      )}
+      {reading && member && <ReadingSheet member={member} onClose={() => setReading(false)} />}
+    </View>
+  );
+}
+
+function ChildCard({ child }: { child: Member }) {
+  const { today, allowed, run } = useStore();
+  const { lang, tr } = useLanguage();
+  const [open, setOpen] = useState(false);
+  const events = vaccineEvents(child, today);
+  const months = ageInMonths(child.dob, today);
+  const given = events.filter((e) => e.status === 'Given').length;
+  const late = events.filter((e) => e.level >= 2).length;
+  const next = events.filter((e) => isOpen(e) || (e.status === 'Scheduled' && !e.waitingFor)).sort((a, b) => (a.dueDate < b.dueDate ? -1 : 1))[0];
+  const groups = Array.from(new Set(IMMUNIZATION_SCHEDULE.map((d) => d.group)));
+
+  return (
+    <Card flush>
+      <Pressable onPress={() => setOpen(!open)} accessibilityRole="button" accessibilityState={{ expanded: open }} style={styles.cardHead}>
+        <View style={{ flex: 1 }}>
+          <Text v="heading">{child.name}</Text>
+          <Text v="small" style={{ fontSize: 14 }}>
+            {months < 24 ? tr(`${months} months old`, `${months} മാസം`) : tr(`${Math.floor(months / 12)} years old`, `${Math.floor(months / 12)} വയസ്സ്`)}, {tr(`${given} doses given`, `${given} ഡോസ് നൽകി`)}
+            {next ? tr(`. Next: ${next.title}, ${formatDate(next.dueDate)}`, `. അടുത്തത്: ${next.title}, ${formatDate(next.dueDate, 'ml')}`) : ''}
+          </Text>
+        </View>
+        {late > 0 && <Badge tone="warning" label={tr(`${late} late`, `${late} വൈകി`)} />}
+        <Icon name={open ? 'chevron-up' : 'chevron-down'} />
+      </Pressable>
+      {open &&
+        groups.map((group) => {
+          const ids = new Set(IMMUNIZATION_SCHEDULE.filter((d) => d.group === group).map((d) => d.id));
+          return (
+            <View key={group} style={[styles.line, { paddingHorizontal: 16, paddingVertical: 10 }]}>
+              <Text v="strong" style={{ fontSize: 14 }}>{group}</Text>
+              {events
+                .filter((e) => ids.has(e.id.split(':')[2]))
+                .map((e) => (
+                  <Row key={e.id} style={{ minHeight: 40 }}>
+                    <Text style={{ flex: 1, fontSize: 14 }}>{e.title}</Text>
+                    <Text v="small">{e.status === 'Given' ? formatDate(e.doneOn, lang) : e.waitingFor ? tr(`after ${e.waitingFor}`, `${e.waitingFor}-ന് ശേഷം`) : e.status === 'Closed' ? '' : formatDate(e.dueDate, lang)}</Text>
+                    <Badge tone={STATUS_TONE[e.status]} label={pick(lang, CARE_TEXT[e.status])} />
+                    {allowed('care.update') && isOpen(e) && <Button small kind="quiet" label={tr('Given', 'നൽകി')} onPress={() => run((d, t) => completeCare(d, t, e), tr(`${e.title} recorded`, `${e.title} രേഖപ്പെടുത്തി`))} />}
+                    {allowed('care.update') && e.status === 'Given' && e.doneOn === today && <Button small kind="quiet" label={tr('Undo', 'മാറ്റുക')} onPress={() => run((d, t) => undoCare(d, t, e), tr('Entry removed', 'നീക്കി'))} />}
+                  </Row>
+                ))}
+            </View>
+          );
+        })}
+    </Card>
+  );
+}
+
+function MotherCard({ mother }: { mother: Member }) {
+  const { today, allowed, run } = useStore();
+  const { lang, tr } = useLanguage();
+  const { household } = useMemberInfo(mother.id);
+  const [birth, setBirth] = useState(false);
+  const visits = ancEvents(mother, today);
+  const week = mother.edd ? pregnancyWeek(mother.edd, today) : 0;
+  return (
+    <Card>
+      <Row style={{ alignItems: 'flex-start' }}>
+        <View style={{ flex: 1 }}>
+          <Text v="heading">{mother.name}</Text>
+          <Text v="small" style={{ fontSize: 14 }}>{tr(`Week ${week}, due ${formatDate(mother.edd)}, ${household?.ward}`, `${week}-ാം ആഴ്ച, പ്രസവ തീയതി ${formatDate(mother.edd, 'ml')}, ${household?.ward}`)}</Text>
+        </View>
+        {allowed('household.edit') && week >= 24 && <Button small kind="secondary" label={tr('Record birth', 'ജനനം രേഖപ്പെടുത്തുക')} onPress={() => setBirth(true)} />}
+      </Row>
+      <View style={{ marginTop: 10 }}>
+        {visits.map((e) => (
+          <Row key={e.id} style={[{ minHeight: 46 }, styles.line]}>
+            <Text style={{ flex: 1 }}>{lang === 'ml' ? e.titleMl : e.title}</Text>
+            <Text v="small">{formatDate(e.doneOn ?? e.dueDate, lang)}</Text>
+            <Badge tone={STATUS_TONE[e.status]} label={e.status === 'Closed' ? tr('Missed', 'നടന്നില്ല') : pick(lang, CARE_TEXT[e.status])} />
+            {allowed('care.update') && isOpen(e) && <Button small kind="quiet" label={tr('Done', 'പൂർത്തിയായി')} onPress={() => run((d, t) => completeCare(d, t, e), tr('Check-up recorded', 'പരിശോധന രേഖപ്പെടുത്തി'))} />}
+          </Row>
         ))}
       </View>
-
-      {subTab === 'vaccines' && (
-        <>
-          <View style={[sharedStyles.card, { backgroundColor: COLORS.accentLight, borderColor: COLORS.accent }]}>
-            <Text style={{ fontSize: 13, fontWeight: '700', color: '#92400E' }}>
-              Escalation Policy: L1 Parent SMS → L2 ASHA (+3d) → L3 Health Inspector (+7d)
-            </Text>
-            <Text style={{ fontSize: 12, color: '#92400E', marginTop: 2, marginBottom: 8 }}>
-              Marking a dose as Given immediately closes the reminder chain.
-            </Text>
-            <Pressable style={sharedStyles.primaryBtn} onPress={onSimulateDailyScheduler}>
-              <Text style={sharedStyles.primaryBtnText}>{t(language, 'simulateEscalation')}</Text>
-            </Pressable>
-          </View>
-
-          {vaccinations.map((v) => {
-            const st = getStatusStyle(v.status);
-            const levelText =
-              v.escalationLevel === 3
-                ? 'L3 Health Inspector'
-                : v.escalationLevel === 2
-                ? 'L2 ASHA Alert'
-                : v.escalationLevel === 1
-                ? 'L1 Parent SMS'
-                : 'No Alert Yet';
-
-            return (
-              <View key={v.id} style={sharedStyles.card}>
-                <View style={sharedStyles.rowBetween}>
-                  <View style={{ flex: 1 }}>
-                    <Text style={styles.title}>{v.vaccine}</Text>
-                    <Text style={sharedStyles.subtitle}>
-                      {v.memberName} • {v.ward} • Due {v.dueDate}
-                    </Text>
-                  </View>
-                  <View style={[sharedStyles.badge, { backgroundColor: st.bg }]}>
-                    <Text style={[sharedStyles.badgeText, { color: st.fg }]}>
-                      {v.status.toUpperCase()}
-                    </Text>
-                  </View>
-                </View>
-
-                <View style={[sharedStyles.rowBetween, { marginTop: 8 }]}>
-                  <Text style={{ fontSize: 12, color: COLORS.textMuted }}>
-                    Escalation: <Text style={{ fontWeight: '700', color: COLORS.text }}>{levelText}</Text>
-                    {v.daysOverdue > 0 ? ` (+${v.daysOverdue} days)` : ''}
-                  </Text>
-                  {v.givenOn && (
-                    <Text style={{ fontSize: 12, color: COLORS.success, fontWeight: '700' }}>
-                      Given: {v.givenOn}
-                    </Text>
-                  )}
-                </View>
-
-                {v.status !== 'Given' && (
-                  <Pressable
-                    style={[sharedStyles.secondaryBtn, { marginTop: 10 }]}
-                    onPress={() => onMarkVaccineGiven(v.id)}
-                  >
-                    <Text style={sharedStyles.secondaryBtnText}>✓ {t(language, 'markGiven')}</Text>
-                  </Pressable>
-                )}
-              </View>
-            );
-          })}
-        </>
-      )}
-
-      {subTab === 'care' && (
-        <>
-          <Text style={sharedStyles.sectionTitle}>Maternal & Antenatal Care (ANC)</Text>
-          {pregnancies.map((p) => (
-            <View key={p.id} style={sharedStyles.card}>
-              <View style={sharedStyles.rowBetween}>
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.title}>{p.memberName} ({p.ward})</Text>
-                  <Text style={sharedStyles.subtitle}>
-                    EDD: {p.edd} • Next ANC Visit: {p.nextAncDate}
-                  </Text>
-                </View>
-                <View style={[sharedStyles.badge, { backgroundColor: COLORS.warningLight }]}>
-                  <Text style={[sharedStyles.badgeText, { color: COLORS.warning }]}>{p.status}</Text>
-                </View>
-              </View>
-              <Text style={styles.metaLine}>
-                ANC Visits Completed: {p.ancDoneCount} / {p.ancTotalCount} • Linked: {p.linkedSchemes.join(', ')}
-              </Text>
-              <Pressable
-                style={[sharedStyles.secondaryBtn, { marginTop: 10 }]}
-                onPress={() => onRecordAncVisit(p.id)}
-              >
-                <Text style={sharedStyles.secondaryBtnText}>Record ANC Visit Done</Text>
-              </Pressable>
-            </View>
-          ))}
-
-          <Text style={[sharedStyles.sectionTitle, { marginTop: 8 }]}>
-            Elderly, Chronic Care (BP/DM) & Bedridden List
-          </Text>
-          <Text style={[sharedStyles.subtitle, { marginBottom: 8 }]}>
-            Note: Readings are logged for ASHA / PHC doctor review; the app gives no medical advice.
-          </Text>
-          {chronicFollowUps.map((c) => (
-            <View key={c.id} style={sharedStyles.card}>
-              <View style={sharedStyles.rowBetween}>
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.title}>
-                    {c.memberName} ({c.ward})
-                  </Text>
-                  <Text style={sharedStyles.subtitle}>Condition: {c.condition}</Text>
-                </View>
-                {c.isBedridden && (
-                  <View style={[sharedStyles.badge, { backgroundColor: COLORS.dangerLight }]}>
-                    <Text style={[sharedStyles.badgeText, { color: COLORS.danger }]}>BEDRIDDEN / PALLIATIVE</Text>
-                  </View>
-                )}
-              </View>
-              <Text style={styles.metaLine}>Last Reading: {c.lastReading}</Text>
-              <Text style={styles.metaLine}>
-                Next Visit: {c.nextVisit} • Medicine Refill Due: {c.refillDue}
-              </Text>
-
-              {editingChrId === c.id ? (
-                <View style={{ marginTop: 8 }}>
-                  <TextInput
-                    style={sharedStyles.input}
-                    placeholder="e.g., BP 132/84 mmHg | FBS 128 mg/dL"
-                    value={readingDraft}
-                    onChangeText={setReadingDraft}
-                  />
-                  <View style={[sharedStyles.row, { gap: 8, marginTop: 8 }]}>
-                    <Pressable
-                      style={[sharedStyles.secondaryBtn, { flex: 1 }]}
-                      onPress={() => setEditingChrId(null)}
-                    >
-                      <Text style={sharedStyles.secondaryBtnText}>Cancel</Text>
-                    </Pressable>
-                    <Pressable
-                      style={[sharedStyles.primaryBtn, { flex: 1 }]}
-                      onPress={() => {
-                        if (readingDraft.trim()) {
-                          onUpdateChronicReading(c.id, readingDraft.trim());
-                          setEditingChrId(null);
-                          setReadingDraft('');
-                        }
-                      }}
-                    >
-                      <Text style={sharedStyles.primaryBtnText}>Save Reading</Text>
-                    </Pressable>
-                  </View>
-                </View>
-              ) : (
-                <Pressable
-                  style={[sharedStyles.secondaryBtn, { marginTop: 10 }]}
-                  onPress={() => {
-                    setEditingChrId(c.id);
-                    setReadingDraft('');
-                  }}
-                >
-                  <Text style={sharedStyles.secondaryBtnText}>Log Follow-up Reading</Text>
-                </Pressable>
-              )}
-            </View>
-          ))}
-        </>
-      )}
-
-      {subTab === 'sms' && (
-        <>
-          <Text style={sharedStyles.sectionTitle}>SMS Gateway & Escalation Log</Text>
-          {reminders.map((rem) => (
-            <View key={rem.id} style={sharedStyles.card}>
-              <View style={sharedStyles.rowBetween}>
-                <Text style={styles.title}>{rem.targetLabel}</Text>
-                <View
-                  style={[
-                    sharedStyles.badge,
-                    {
-                      backgroundColor:
-                        rem.status === 'Closed'
-                          ? COLORS.successLight
-                          : rem.level === 3
-                          ? COLORS.dangerLight
-                          : COLORS.infoLight,
-                    },
-                  ]}
-                >
-                  <Text
-                    style={[
-                      sharedStyles.badgeText,
-                      {
-                        color:
-                          rem.status === 'Closed'
-                            ? COLORS.success
-                            : rem.level === 3
-                            ? COLORS.danger
-                            : COLORS.info,
-                      },
-                    ]}
-                  >
-                    L{rem.level} • {rem.channel} • {rem.status.toUpperCase()}
-                  </Text>
-                </View>
-              </View>
-              <Text style={styles.metaLine}>To: {rem.recipient}</Text>
-              <Text style={{ fontSize: 13, color: COLORS.text, marginTop: 4 }}>{rem.message}</Text>
-              <Text style={{ fontSize: 11, color: COLORS.textLight, marginTop: 4 }}>{rem.sentAt}</Text>
-            </View>
-          ))}
-        </>
-      )}
-    </ScrollView>
+      {birth && <BirthSheet mother={mother} onClose={() => setBirth(false)} />}
+    </Card>
   );
-};
+}
+
+function BirthSheet({ mother, onClose }: { mother: Member; onClose: () => void }) {
+  const { run, today } = useStore();
+  const { tr } = useLanguage();
+  const [name, setName] = useState(tr(`Baby of ${mother.name}`, `${mother.name}-ന്റെ കുഞ്ഞ്`));
+  const [dob, setDob] = useState(today.split('-').reverse().join('/'));
+  const [gender, setGender] = useState<'female' | 'male'>();
+  const iso = readDate(dob);
+  const ok = !!name.trim() && !!iso && iso <= today && !!gender;
+  return (
+    <Sheet
+      visible
+      onClose={onClose}
+      title={tr('Record birth', 'ജനനം രേഖപ്പെടുത്തുക')}
+      footer={<Button grow disabled={!ok} label={tr('Save birth', 'സേവ് ചെയ്യുക')} onPress={() => { run((d, t) => recordBirth(d, t, mother.id, { name: name.trim(), dob: iso!, gender: gender! }), tr('Birth recorded. Vaccine dates are ready.', 'ജനനം രേഖപ്പെടുത്തി. വാക്സിൻ തീയതികൾ തയ്യാർ.')); onClose(); }} />}
+    >
+      <Text style={{ marginBottom: 16 }}>{tr('The baby joins the household and the vaccine schedule starts.', 'കുഞ്ഞിനെ കുടുംബത്തിൽ ചേർക്കും, വാക്സിൻ സമയക്രമം തുടങ്ങും.')}</Text>
+      <Field label={tr('Baby’s name', 'കുഞ്ഞിന്റെ പേര്')}><Input label={tr('Name', 'പേര്')} value={name} onChange={setName} /></Field>
+      <Field label={tr('Date of birth', 'ജനനത്തീയതി')} error={dob && (!iso || iso > today) ? tr('Enter a date up to today.', 'ഇന്നോ അതിനു മുമ്പോ ഉള്ള തീയതി.') : undefined}><Input label={tr('Date of birth', 'ജനനത്തീയതി')} value={dob} onChange={setDob} /></Field>
+      <Field label={tr('Sex', 'ലിംഗം')}><Chips options={[{ value: 'female', label: tr('Girl', 'പെൺകുട്ടി') }, { value: 'male', label: tr('Boy', 'ആൺകുട്ടി') }]} value={gender} onChange={setGender} /></Field>
+    </Sheet>
+  );
+}
+
+function ChronicCard({ item }: { item: ChronicFollowUp }) {
+  const { allowed } = useStore();
+  const { lang, tr } = useLanguage();
+  const { member, household } = useMemberInfo(item.memberId);
+  const [adding, setAdding] = useState(false);
+  if (!member) return null;
+  const conditions = member.chronicConditions.map((c) => (c === 'BP' ? tr('blood pressure', 'രക്തസമ്മർദ്ദം') : tr('diabetes', 'പ്രമേഹം'))).join(tr(' and ', ', '));
+  return (
+    <Card>
+      <Row style={{ alignItems: 'flex-start' }}>
+        <View style={{ flex: 1 }}>
+          <Text v="heading">{member.name}</Text>
+          <Text v="small" style={{ fontSize: 14 }}>{household?.ward}, {conditions}</Text>
+        </View>
+        {member.isBedridden && <Badge tone="warning" label={tr('Bedridden, home visits', 'കിടപ്പുരോഗി')} />}
+      </Row>
+      <Row wrap gap={24} style={{ marginVertical: 12 }}>
+        <View><Text v="small">{tr('Next visit', 'അടുത്ത സന്ദർശനം')}</Text><Text v="strong">{formatDate(item.nextVisit, lang)}</Text></View>
+        <View><Text v="small">{tr('Medicine refill', 'മരുന്ന് വാങ്ങേണ്ടത്')}</Text><Text v="strong">{formatDate(item.refillDue, lang)}</Text></View>
+      </Row>
+      {item.readings.length === 0 && <Text v="small">{tr('No readings yet.', 'അളവുകളില്ല.')}</Text>}
+      {[...item.readings].reverse().slice(0, 3).map((r) => (
+        <Row key={r.on + r.systolic + r.sugar} style={[styles.line, { minHeight: 38 }]}>
+          <Text v="small" style={{ width: 100 }}>{formatDate(r.on, lang)}</Text>
+          <Text style={{ flex: 1, fontSize: 14 }}>
+            {[r.systolic && r.diastolic ? tr(`BP ${r.systolic}/${r.diastolic}`, `BP ${r.systolic}/${r.diastolic}`) : null, r.sugar ? tr(`Sugar ${r.sugar} mg/dL`, `ഷുഗർ ${r.sugar} mg/dL`) : null, r.note].filter(Boolean).join(', ')}
+          </Text>
+        </Row>
+      ))}
+      {allowed('care.update') && <Button small kind="secondary" icon="add" label={tr('Record visit', 'സന്ദർശനം രേഖപ്പെടുത്തുക')} onPress={() => setAdding(true)} />}
+      {adding && <ReadingSheet member={member} onClose={() => setAdding(false)} />}
+    </Card>
+  );
+}
+
+function ReadingSheet({ member, onClose }: { member: Member; onClose: () => void }) {
+  const { run } = useStore();
+  const { tr } = useLanguage();
+  const [sys, setSys] = useState('');
+  const [dia, setDia] = useState('');
+  const [sugar, setSugar] = useState('');
+  const [note, setNote] = useState('');
+  // Wide limits: these only catch typing slips, they do not judge the reading.
+  const inRange = (v: string, lo: number, hi: number) => v === '' || (/^\d+$/.test(v) && Number(v) >= lo && Number(v) <= hi);
+  const bpOk = inRange(sys, 50, 300) && inRange(dia, 30, 200) && (sys === '') === (dia === '');
+  const sugarOk = inRange(sugar, 20, 900);
+  const any = !!(sys || sugar || note.trim());
+  return (
+    <Sheet
+      visible
+      onClose={onClose}
+      title={tr(`Visit to ${member.name}`, `${member.name} – സന്ദർശനം`)}
+      footer={<Button grow disabled={!any || !bpOk || !sugarOk} label={tr('Save visit', 'സേവ് ചെയ്യുക')} onPress={() => {
+        run((d, t) => recordReading(d, t, member.id, { systolic: sys ? Number(sys) : undefined, diastolic: dia ? Number(dia) : undefined, sugar: sugar ? Number(sugar) : undefined, note: note.trim() || undefined }), tr('Visit saved. Next one is in 30 days.', 'സന്ദർശനം സേവ് ചെയ്തു. അടുത്തത് 30 ദിവസത്തിന് ശേഷം.'));
+        onClose();
+      }} />}
+    >
+      <Field label={tr('Blood pressure', 'രക്തസമ്മർദ്ദം')} error={!bpOk ? tr('Enter both numbers, for example 130 and 80.', 'രണ്ട് അക്കങ്ങളും നൽകുക, ഉദാ: 130, 80.') : undefined}>
+        <Row>
+          <View style={{ flex: 1 }}><Input label={tr('Upper number', 'മുകളിലത്തേത്')} placeholder={tr('Upper', 'മുകളിൽ')} keyboard="numeric" maxLength={3} value={sys} onChange={setSys} /></View>
+          <Text>/</Text>
+          <View style={{ flex: 1 }}><Input label={tr('Lower number', 'താഴത്തേത്')} placeholder={tr('Lower', 'താഴെ')} keyboard="numeric" maxLength={3} value={dia} onChange={setDia} /></View>
+        </Row>
+      </Field>
+      <Field label={tr('Blood sugar (mg/dL)', 'ഷുഗർ (mg/dL)')} error={!sugarOk ? tr('Check this number.', 'ഈ അക്കം പരിശോധിക്കുക.') : undefined}><Input label={tr('Blood sugar', 'ഷുഗർ')} keyboard="numeric" maxLength={3} value={sugar} onChange={setSugar} /></Field>
+      <Field label={tr('Note', 'കുറിപ്പ്')}><Input label={tr('Note', 'കുറിപ്പ്')} multiline value={note} onChange={setNote} /></Field>
+    </Sheet>
+  );
+}
+
+function Messages() {
+  const { data } = useStore();
+  const { lang, tr } = useLanguage();
+  const [count, setCount] = useState(20);
+  if (data.reminders.length === 0) return <Empty icon="mail-outline" title={tr('No reminders yet', 'ഓർമ്മപ്പെടുത്തലുകളില്ല')} />;
+  return (
+    <Section title={tr('Reminders', 'ഓർമ്മപ്പെടുത്തലുകൾ')} note={tr('Demonstration: messages are written here but not sent to any phone.', 'ഡെമോ: സന്ദേശങ്ങൾ യഥാർത്ഥത്തിൽ അയയ്ക്കുന്നില്ല.')}>
+      <Card flush>
+        {data.reminders.slice(0, count).map((r, i) => (
+          <View key={r.id} style={[{ padding: 14 }, i > 0 && styles.line]}>
+            <Row wrap>
+              <Text v="small" style={{ flexGrow: 1 }}>{formatDate(r.sentOn, lang)}, {r.channel}, {r.recipient}</Text>
+              <Badge tone={r.status === 'Closed' ? 'success' : r.level === 3 ? 'danger' : r.level === 2 ? 'warning' : 'info'} label={r.status === 'Closed' ? tr('Done', 'പൂർത്തിയായി') : r.level === 1 ? tr('Family', 'കുടുംബം') : r.level === 2 ? tr('ASHA worker', 'ആശ') : tr('Health Inspector', 'ഹെൽത്ത് ഇൻസ്പെക്ടർ')} />
+            </Row>
+            <Text style={{ fontSize: 14, lineHeight: 20, marginTop: 2 }}>{r.message}</Text>
+          </View>
+        ))}
+      </Card>
+      {count < data.reminders.length && <Button kind="quiet" label={tr('Show more', 'കൂടുതൽ കാണിക്കുക')} onPress={() => setCount(count + 20)} />}
+    </Section>
+  );
+}
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: COLORS.bg },
-  content: { padding: 14, paddingBottom: 32 },
-  title: { fontSize: 15, fontWeight: '700', color: COLORS.text },
-  metaLine: { fontSize: 12, color: COLORS.textMuted, marginTop: 4 },
+  clock: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  line: { borderTopWidth: 1, borderTopColor: COLORS.line },
+  event: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 10, paddingHorizontal: 16, paddingVertical: 12 },
+  cardHead: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 16 },
 });

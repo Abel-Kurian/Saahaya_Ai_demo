@@ -1,0 +1,139 @@
+SAHAAYA AI - ACTION PLAN FOR REMAINING PPT FEATURES
+====================================================
+
+This action plan maps every remaining component from the 74-slide Sahaaya AI Design PPT
+against what is already built in C:\Users\PRO\.gemini\antigravity\scratch\sahaaya-ai-demo,
+organized into six executable phases.
+
+ALREADY IMPLEMENTED IN THE REACT NATIVE DEMO
+--------------------------------------------
+- All 19 Kerala & Central welfare schemes + versioned JSON eligibility rules
+- Stage-1 deterministic rules engine + Stage-2 Hybrid ML Ranker (RF + GB + MLP)
+- Household registration, consent, Aadhaar last-4 privacy, and SMS/Printed Card preview
+- 5-stage application tracker + simulated certificate OCR
+- Vaccination escalation (L1/L2/L3), maternal ANC, and elderly BP/DM/bedridden UI
+- Constrained English/Malayalam chatbot (108 emergency, policy refusals, grievance log)
+- Ward Analytics dashboard, ML Model Card, and basic No-Code Rule Editor
+- AsyncStorage persistence + simulated offline outbox sync
+
+
+PHASE 1 - BACKEND API & DATABASE FOUNDATION (FASTAPI + SUPABASE POSTGRES)
+(Covers PPT Slides 31, 33, 35-36, 49, 67, 69-70, 73-74)
+--------------------------------------------------------------------------
+1. Create Supabase Postgres 18-Table Schema + Migrations
+   - Implement all tables from the ER diagrams (Slides 67 & 73):
+     users, households, members, schemes, eligibility_rules, recommendations,
+     vaccination_records, reminders, applications, documents, grievances,
+     pregnancies, anc_visits, chronic_followups, scheme_alerts, consents,
+     chat_log, audit_log.
+   - Enforce Row-Level Security (RLS) by ward_id so ASHA workers see only their
+     ward and Panchayat Admins see ward aggregates.
+   - Enforce privacy at DB level: store aadhaar_last4 only and income as bands.
+
+2. Build FastAPI Service (backend/)
+   - POST /auth/login: Phone/OTP or credential login issuing JWT (ASHA | HI | ADMIN | CITIZEN) + ward_id.
+   - POST /sync: Batch idempotent UUID upserts (households, members, vaccinations, applications,
+     grievances), schema validation, deduplication, last-write-wins conflict logging, and audit_log.
+   - GET /members/{id}/eligibility: Run server-side rules + Hybrid ML ranker and save recommendations.
+   - GET /vaccines/due?ward= & POST /vaccines/{id}/given: Return due/overdue lists and mark doses given.
+   - GET / POST /schemes, PUT /schemes/{id}/rules, POST /alerts/recheck: Manage schemes & rule versions.
+   - POST /applications, PATCH /applications/{id}, POST /documents/ocr, POST /grievances,
+     POST /chat, GET /reports/coverage.
+
+3. Wire FastAPI to the React Native App
+   - Add an API client (src/api/client.ts) with JWT token storage (expo-secure-store)
+     and a real Login screen before entering the workspace.
+
+
+PHASE 2 - REAL OFFLINE SQLITE STORE & BIDIRECTIONAL SYNC
+(Covers PPT Slides 24, 33, 35, 37, 69)
+----------------------------------------------------------
+1. Migrate offlineStore.ts from AsyncStorage JSON to expo-sqlite
+   - Create relational local SQLite tables (households, members, schemes, eligibility_rules,
+     recommendations, applications, vaccination_records, reminders, consents, outbox, sync_conflicts).
+
+2. Upgrade Outbox & Pull Sync
+   - Record every offline write in outbox with UUIDs, entity type, payload, retry count, and timestamps.
+   - On connectivity return (@react-native-community/netinfo), push batched outbox items to
+     POST /sync, log server conflict resolutions, and pull updated rules, schemes, and alerts.
+
+
+PHASE 3 - REAL CAMERA CAPTURE, ON-DEVICE OCR & PRINTABLE CARDS
+(Covers PPT Slides 6, 33-34, 38, 46, 49, 71)
+--------------------------------------------------------------
+1. Camera & Gallery Document Capture
+   - Integrate expo-image-picker / expo-camera in ApplicationsScreen.tsx to capture real
+     photos of Ration Cards, Income Certificates, and UDID Disability Certificates.
+
+2. Real OCR Pipeline + Expiry Check
+   - Extract text on-device (ML Kit / Tesseract in a dev build) with a FastAPI POST /documents/ocr
+     fallback for Expo Go or Malayalam documents.
+   - Store file_url and ocr_fields in documents, flag missing or expired certificates, and
+     require explicit ASHA confirmation before saving to member/household records.
+
+3. Real Printable Citizen Cards (expo-print + expo-sharing)
+   - Upgrade the SMS / Printed Card modal in HouseholdsScreen.tsx to export or print a
+     formatted bilingual PDF card with QR ID.
+
+
+PHASE 4 - AUTOMATED IMMUNIZATION, ANC & DLT SMS SCHEDULER
+(Covers PPT Slides 17-18, 35, 39-40, 44, 46, 49, 68, 71-72)
+----------------------------------------------------------
+1. Auto-Generated Schedules from DOB & EDD
+   - Implement ImmunizationSchedule (BCG, OPV, Pentavalent, MR, Vitamin A, PCV, DPT 0-16 yrs)
+     so registering a child automatically generates vaccination_records from dob + vaccinesGiven.
+   - Auto-generate 4 antenatal (anc_visits) checkpoints from edd when isPregnant = true,
+     and schedule annual life-certificate/renewal reminders when an application hits paid.
+
+2. Server Daily Scheduler + SMSGateway (DLT)
+   - Implement the SMSGateway interface with a DLT-registered Indian SMS provider
+     (e.g., MSG91 / Fast2SMS / AWS SNS) and backup gateway.
+   - Run a daily cron job on FastAPI to transition:
+     Scheduled -> Due (T-7d, L1 SMS) -> Overdue (+3d, L2 ASHA Alert) -> Escalated (+7d, L3 Health Inspector)
+     and close chains immediately when marked Given.
+   - Add an inbound SMS webhook (/sms/inbound) to support VACCINE and SCHEMES keywords on basic phones.
+
+
+PHASE 5 - COMPLETE UI, MALAYALAM LOCALIZATION, QR ID & RULE BUILDER PARITY
+(Covers PPT Slides 23-24, 35, 43, 55, 65, 71)
+--------------------------------------------------------------------------
+1. Full Bilingual Malayalam Coverage
+   - Expand src/utils/i18n.ts to translate all form labels, validation errors, rule reasons
+     (matchedReasons / failedReasons), dashboard charts, and SMS templates.
+
+2. Interactive missing_info Completion & Full Rule Builder
+   - Render inline quick-input prompts on missing_info scheme cards to fill missing fields.
+   - Extend the No-Code Rule Editor in DashboardScreen.tsx to add brand-new schemes
+     (POST /schemes) and visually build all / any / none condition rows and document checklists.
+
+3. QR-Code Household / Child ID & Consent Withdrawal
+   - Add QR generation/scanning (expo-camera barcode scanner) for quick ASHA lookup.
+   - Add Consent.withdraw() management and chat_log persistence/analytics.
+
+
+PHASE 6 - SECURITY HARDENING, E2E TESTING & UBA VILLAGE PILOT
+(Covers PPT Slides 46-48, 52, 55, 69)
+-------------------------------------------------------------
+1. Security & Compliance
+   - Enforce HTTPS/TLS, encrypted local token storage (expo-secure-store), RBAC route guards,
+     and read/write audit_log tracking.
+   - Complete DLT template and sender header registration for transactional SMS.
+
+2. Automated Verification Suite
+   - Backend pytest suite for /auth/login, /sync idempotency, RLS ward isolation, daily scheduler
+     transitions, and chatbot policy guardrails.
+   - Offline-for-24h integration test verifying zero data loss across sync.
+
+3. UBA Village Pilot & ML Retraining
+   - Conduct 1-2 ASHA training sessions in the adopted UBA ward, test on Android 8+ (3 GB RAM)
+     devices, gather field feedback, and retrain ml/trainHybridRanker.cjs on real pilot data.
+
+
+RECOMMENDED IMPLEMENTATION ORDER
+--------------------------------
+Priority 1: Phase 1 (FastAPI + Supabase Postgres)     - Unlocks multi-device persistence, JWT RBAC & sync
+Priority 2: Phase 2 (expo-sqlite + Real Sync)         - Fulfills core offline-first architecture
+Priority 3: Phase 4 (Auto Schedules + DLT SMS)        - Enables real automated vaccination/maternal alerts
+Priority 4: Phase 3 (Camera OCR + PDF Cards)          - Completes field document capture & card printing
+Priority 5: Phase 5 (Full Malayalam + QR + Rules UI)  - Polishes usability for ASHA & Panchayat staff
+Priority 6: Phase 6 (Hardening + UBA Pilot)           - Prepares for village rollout & real-data ML tuning

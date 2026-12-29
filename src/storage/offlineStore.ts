@@ -1,121 +1,28 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { DEFAULT_RULES } from '../data/schemesCatalog';
-import {
-  SEED_APPLICATIONS,
-  SEED_AUDIT_LOG,
-  SEED_CHRONIC_FOLLOWUPS,
-  SEED_GRIEVANCES,
-  SEED_HOUSEHOLDS,
-  SEED_MEMBERS,
-  SEED_PREGNANCIES,
-  SEED_REMINDERS,
-  SEED_VACCINATIONS,
-} from '../data/seedData';
-import {
-  Application,
-  AuditLogEntry,
-  ChronicFollowUp,
-  EligibilityRule,
-  Grievance,
-  Household,
-  Language,
-  Member,
-  OutboxItem,
-  PregnancyRecord,
-  ReminderLog,
-  SchemeAlert,
-  UserRole,
-  VaccinationRecord,
-} from '../types/models';
+import { AppData, createInitialData, refreshReminders } from '../store/appData';
+import { todayISO } from '../utils/dates';
 
-const STORAGE_KEY = '@sahaaya_ai_store_v1';
-let memoryFallback: string | null = null;
+/** Version 2 has a new record layout, so it uses its own key and leaves any version 1 data alone. */
+const STORAGE_KEY = '@sahaaya_ai_store_v2';
 
-async function safeGetItem(key: string): Promise<string | null> {
+export async function loadData(): Promise<AppData> {
   try {
-    if (AsyncStorage && typeof AsyncStorage.getItem === 'function') {
-      return await AsyncStorage.getItem(key);
-    }
+    const raw = await AsyncStorage.getItem(STORAGE_KEY);
+    if (!raw) return createInitialData();
+    const saved = JSON.parse(raw) as AppData;
+    if (saved.version !== 2 || !Array.isArray(saved.households)) return createInitialData();
+    return refreshReminders(saved, todayISO(saved.clockOffset));
   } catch {
-    // Fallback to in-memory store when native AsyncStorage is unavailable
-  }
-  return memoryFallback;
-}
-
-async function safeSetItem(key: string, value: string): Promise<void> {
-  memoryFallback = value;
-  try {
-    if (AsyncStorage && typeof AsyncStorage.setItem === 'function') {
-      await AsyncStorage.setItem(key, value);
-    }
-  } catch {
-    // Fallback to in-memory store when native AsyncStorage is unavailable
+    return createInitialData();
   }
 }
 
-export interface AppPersistedState {
-  role: UserRole;
-  language: Language;
-  isOnline: boolean;
-  households: Household[];
-  members: Member[];
-  rules: EligibilityRule[];
-  applications: Application[];
-  vaccinations: VaccinationRecord[];
-  pregnancies: PregnancyRecord[];
-  chronicFollowUps: ChronicFollowUp[];
-  reminders: ReminderLog[];
-  grievances: Grievance[];
-  schemeAlerts: SchemeAlert[];
-  outbox: OutboxItem[];
-  auditLog: AuditLogEntry[];
-}
-
-export function createInitialState(): AppPersistedState {
-  return {
-    role: 'ASHA',
-    language: 'en',
-    isOnline: true,
-    households: SEED_HOUSEHOLDS,
-    members: SEED_MEMBERS,
-    rules: DEFAULT_RULES,
-    applications: SEED_APPLICATIONS,
-    vaccinations: SEED_VACCINATIONS,
-    pregnancies: SEED_PREGNANCIES,
-    chronicFollowUps: SEED_CHRONIC_FOLLOWUPS,
-    reminders: SEED_REMINDERS,
-    grievances: SEED_GRIEVANCES,
-    schemeAlerts: [],
-    outbox: [],
-    auditLog: SEED_AUDIT_LOG,
-  };
-}
-
-export async function loadPersistedState(): Promise<AppPersistedState> {
+/** Returns false when the device refused to save, so the app can tell the user. */
+export async function saveData(data: AppData): Promise<boolean> {
   try {
-    const raw = await safeGetItem(STORAGE_KEY);
-    if (!raw) return createInitialState();
-    const parsed = JSON.parse(raw) as Partial<AppPersistedState>;
-    const initial = createInitialState();
-    return {
-      ...initial,
-      ...parsed,
-    };
+    await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+    return true;
   } catch {
-    return createInitialState();
+    return false;
   }
-}
-
-export async function savePersistedState(state: AppPersistedState): Promise<void> {
-  try {
-    await safeSetItem(STORAGE_KEY, JSON.stringify(state));
-  } catch {
-    // Ignore storage quota errors in demo mode
-  }
-}
-
-export async function resetPersistedState(): Promise<AppPersistedState> {
-  const fresh = createInitialState();
-  await savePersistedState(fresh);
-  return fresh;
 }

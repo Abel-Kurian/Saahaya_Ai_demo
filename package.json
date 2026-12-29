@@ -24,7 +24,10 @@
     "android": "expo start --android",
     "ios": "expo start --ios",
     "web": "expo start --web",
-    "train-ml": "node ml/trainHybridRanker.cjs"
+    "typecheck": "tsc --noEmit",
+    "build:engine": "tsc -p tsconfig.engine.json",
+    "test": "npm run build:engine && node --test tests/engine.test.cjs",
+    "train-ml": "npm run build:engine && node ml/trainHybridRanker.cjs"
   },
   "private": true
 }
