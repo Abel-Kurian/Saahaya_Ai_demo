@@ -30,6 +30,17 @@ export function applicationHealth(app: Application, data: Pick<AppData, 'members
   };
 }
 
+/** Groups rows by a key once, instead of searching the whole list for every household. */
+export function groupBy<T>(rows: T[], key: (row: T) => string): Map<string, T[]> {
+  const out = new Map<string, T[]>();
+  for (const row of rows) {
+    const list = out.get(key(row));
+    if (list) list.push(row);
+    else out.set(key(row), [row]);
+  }
+  return out;
+}
+
 export interface Match {
   household: Household;
   member: Member;
@@ -48,11 +59,16 @@ export function allMatches(data: AppData, today: string): Match[] {
   const out: Match[] = [];
   const seen = new Map<string, number>();
   const rank = { eligible: 2, missing_info: 1, not_eligible: 0 };
+  const peopleOf = groupBy(data.members, (m) => m.householdId);
+  const appsOf = groupBy(data.applications, (a) => a.householdId);
+  // Rules are the same for everyone, so pick the ones in force once.
+  const rules = data.schemes.flatMap((s) => activeRuleFor(s.id, data.rules, today) ?? []);
   for (const household of data.households) {
-    const people = data.members.filter((m) => m.householdId === household.id);
+    const people = peopleOf.get(household.id) ?? [];
+    const apps = appsOf.get(household.id) ?? [];
     for (const member of people) {
-      for (const result of evaluateMemberAllSchemes(member, household, data.schemes, data.rules, { today, householdMembers: people })) {
-        const match: Match = { household, member, result, application: findApplication(data.applications, result.scheme, member) };
+      for (const result of evaluateMemberAllSchemes(member, household, data.schemes, rules, { today, householdMembers: people, unranked: true })) {
+        const match: Match = { household, member, result, application: findApplication(apps, result.scheme, member) };
         if (!result.scheme.perHousehold) {
           out.push(match);
           continue;
@@ -95,36 +111,39 @@ export interface HouseholdVisit {
 
 /** Groups everything outstanding by household, so one visit covers it all. Most urgent first. */
 export function buildVisitPlan(data: AppData, today: string): HouseholdVisit[] {
-  const events = allCareEvents(data, today).filter(isOpen);
-  const matches = allMatches(data, today);
+  const eventsOf = groupBy(allCareEvents(data, today).filter(isOpen), (e) => e.householdId);
+  const matchesOf = groupBy(allMatches(data, today), (x) => x.member.id);
+  const peopleOf = groupBy(data.members, (m) => m.householdId);
+  const appsOf = groupBy(data.applications, (a) => a.householdId);
 
   const visits = data.households.map((household): HouseholdVisit => {
-    const people = data.members.filter((m) => m.householdId === household.id);
+    const people = peopleOf.get(household.id) ?? [];
+    const apps = appsOf.get(household.id) ?? [];
     const byId = (id: string) => people.find((m) => m.id === id);
     const tasks: VisitTask[] = [];
 
-    for (const event of events.filter((e) => e.householdId === household.id)) {
+    for (const event of eventsOf.get(household.id) ?? []) {
       const member = byId(event.memberId);
       if (member) tasks.push({ id: event.id, kind: 'care', member, event, priority: event.level === 3 ? 3 : event.level === 2 ? 2 : 1 });
     }
 
-    for (const app of data.applications.filter((a) => a.householdId === household.id && a.status !== 'paid')) {
+    for (const app of apps.filter((a) => a.status !== 'paid')) {
       const member = byId(app.memberId);
       if (!member) continue;
       const scheme = data.schemes.find((s) => s.id === app.schemeId);
-      const health = applicationHealth(app, data, today);
+      const health = applicationHealth(app, { members: people, rules: data.rules }, today);
       const docs = [...health.missingDocs, ...health.expiredDocs];
       if (docs.length > 0) tasks.push({ id: `${app.id}:docs`, kind: 'documents', member, application: app, scheme, docs, priority: health.stuck ? 2 : 1 });
       else if (health.stuck) tasks.push({ id: `${app.id}:stuck`, kind: 'stuck', member, application: app, scheme, days: health.daysInStage, priority: 2 });
     }
 
     for (const member of people) {
-      const own = matches.filter((x) => x.member.id === member.id && !x.application && x.result.scheme.availability === 'open' && !x.result.scheme.noApplication);
+      const own = (matchesOf.get(member.id) ?? []).filter((x) => !x.application && x.result.scheme.availability === 'open' && !x.result.scheme.noApplication);
       const ready = own.filter((x) => x.result.outcome === 'eligible');
       // Pensions compete with each other, so once one is under way the rest are not outstanding work.
       const pensionSettled =
         member.onOtherPension ||
-        data.applications.some((a) => a.memberId === member.id && data.schemes.find((s) => s.id === a.schemeId)?.isSocialPension);
+        apps.some((a) => a.memberId === member.id && data.schemes.find((s) => s.id === a.schemeId)?.isSocialPension);
       const pensions = ready.filter((x) => x.result.scheme.isSocialPension);
       const count = ready.length - pensions.length + (pensions.length > 0 && !pensionSettled ? 1 : 0);
       if (count > 0) tasks.push({ id: `${member.id}:apply`, kind: 'apply', member, count, priority: 1 });

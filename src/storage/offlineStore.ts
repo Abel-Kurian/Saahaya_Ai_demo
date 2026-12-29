@@ -1,28 +1,52 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { AppData, createInitialData, refreshReminders } from '../store/appData';
 import { todayISO } from '../utils/dates';
+import { ChunkedStore } from './chunks';
 
-/** Version 2 has a new record layout, so it uses its own key and leaves any version 1 data alone. */
-const STORAGE_KEY = '@sahaaya_ai_store_v2';
+/** The signed-in person is left out on purpose: closing the app signs them out. */
+type Saved = Omit<AppData, 'session'>;
+const FIELDS: (keyof Saved)[] = [
+  'version', 'language', 'isOnline', 'clockOffset', 'households', 'members', 'schemes', 'rules', 'applications', 'chronicFollowUps',
+  'reminders', 'grievances', 'schemeAlerts', 'outbox', 'auditLog',
+];
+
+const store = new ChunkedStore<Saved>(AsyncStorage, '@sahaaya_v3', FIELDS);
+/** Versions before accounts kept everything, including the chosen role, in one value. */
+const OLD_KEY = '@sahaaya_ai_store_v2';
 
 export async function loadData(): Promise<AppData> {
   try {
-    const raw = await AsyncStorage.getItem(STORAGE_KEY);
-    if (!raw) return createInitialData();
-    const saved = JSON.parse(raw) as AppData;
-    if (saved.version !== 2 || !Array.isArray(saved.households)) return createInitialData();
-    return refreshReminders(saved, todayISO(saved.clockOffset));
+    let saved = await store.load();
+    if (!saved) {
+      const old = await AsyncStorage.getItem(OLD_KEY);
+      // Scheme facts were corrected in this version, so the old copy of those is not carried over.
+      if (old) saved = { ...(JSON.parse(old) as Saved), schemes: createInitialData().schemes, rules: createInitialData().rules };
+    }
+    if (!saved || !Array.isArray(saved.households)) return createInitialData();
+    return refreshReminders({ ...saved, session: null }, todayISO(saved.clockOffset));
   } catch {
     return createInitialData();
   }
 }
 
+let last: Promise<unknown> = Promise.resolve();
+
 /** Returns false when the device refused to save, so the app can tell the user. */
-export async function saveData(data: AppData): Promise<boolean> {
-  try {
-    await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(data));
-    return true;
-  } catch {
-    return false;
-  }
+export function saveData({ session: _session, ...data }: AppData): Promise<boolean> {
+  const next = last.then(async () => {
+    try {
+      await store.save(data);
+      await AsyncStorage.removeItem(OLD_KEY);
+      return true;
+    } catch {
+      return false;
+    }
+  });
+  last = next;
+  return next;
+}
+
+export async function eraseData(): Promise<void> {
+  await last;
+  await store.clear();
 }

@@ -42,37 +42,50 @@ Modules refer to the 12 modules on slides 37-42.
 [x] Roles                       Each role sees only its own data, and actions check the role too.
 [x] Interface                   New design for phone and desktop, English and Malayalam.
 [x] Ranking model               Retrained on the app's own rule results; caste removed as an input.
-[x] Tests                       35 automated tests on rules, schedules, access, assistant and model.
+[x] Tests                       48 automated tests on rules, schedules, access, passwords, storage and model.
 
 
-STAGE 2 - CHECK THE CONTENT                                   Needs people, not code. Do this next.
+ACCOUNTS AND SIGN-IN                                                         [DONE 29 Dec 2026]
 ----------------------------------------------------------------------------------------------
-1. Scheme facts (Abel). Confirm amount, rules and documents for all 19 with the panchayat or Akshaya
-   centre. Pension amounts and three scheme statuses were checked online on 29 Dec 2026; the other
-   11 schemes were not.
-   Open questions: income limit in rupees for pensions; LIFE Mission after the 2026 policy change;
-   whether Ayushman Vay Vandana has started in Kerala; when Sthree Suraksha reopens.
-   Done when: every scheme has a "last checked" date.
-2. Vaccine schedule (Anugraha). Ask the PHC to confirm dates, upper age limits, and whether Japanese
-   encephalitis applies in this district.
-   Done when: a nurse or medical officer has signed off the printed schedule.
-3. Malayalam (whole team). A native speaker reads every screen, SMS and safety message.
-   Done when: corrections are in, especially the emergency and refusal replies.
-4. Try it with 2-3 ASHA workers on their own phones, using invented families.
-   Done when: each can register a household and find her first visit without help.
+Added at your request, ahead of the server.
+[x] The screen shown depends on the account type, which the person cannot choose.
+[x] Admin creates staff; ASHA worker creates family sign-ins; temporary passwords must be changed.
+[x] Salted PBKDF2 hashes, lock after five wrong tries, sign-out after 15 minutes.
+[ ] Accounts work on one device only. The server (Stage 4) makes them work everywhere, and must repeat
+    every permission check itself.
 
 
-STAGE 3 - REAL PHONE FEATURES                                                 About 2-3 weeks
+STAGE 2 - CHECK THE CONTENT                                   Desk work done. Now needs people.
 ----------------------------------------------------------------------------------------------
-Each needs new packages (npx expo install ...) and testing on an Android phone.
-1. Camera and on-device OCR (Anugraha). expo-image-picker, then ML Kit in a development build. The
-   reading, checking and confirming steps already exist; this replaces only the typed text.
-   Done when: 20 sample certificates are photographed and the right-field rate is reported.
-2. Printed card as a PDF on phones (Abhishek). expo-print and expo-sharing. Browser printing works.
-3. QR household ID (Abhishek). A random ID only, never a name or Aadhaar digits.
-4. SQLite instead of AsyncStorage (Abhishek). Only src/storage changes.
-   Done when: 500 households open in under a second on a 3 GB phone.
-5. Replace the deprecated SafeAreaView with react-native-safe-area-context.
+[x] All 19 schemes compared with public sources. Corrected: pensions, Janani Suraksha, Ujjwala, PMMVY,
+    e-Grantz income rule, PM-KISAN and PM-SYM exclusions.
+[x] Four sheets made to hand out, in docs/review. Open in a browser and print.
+[ ] schemes.html     Panchayat or Akshaya centre confirms every scheme (Abel)
+[ ] vaccines.html    PHC medical officer or nurse signs the schedule (Anugraha)
+[ ] malayalam.html   Native speaker checks 700+ phrases, safety replies first (whole team)
+                     malayalam.csv is the same list for Excel
+[ ] asha-trial.html  2-3 ASHA workers try seven tasks, invented families only
+Send the corrections back and they can be put into the app in one go. After changing content, run
+npm run review-sheets so that the sheets match.
+
+
+STAGE 3 - REAL PHONE FEATURES                       Written. Not yet run on a phone.
+----------------------------------------------------------------------------------------------
+Works in a browser now:
+[x] QR code on each family card; find a household by its card code. 40 of 40 test codes read back
+    with a separate QR reader.
+[x] Choose a certificate photo and type what it says.
+[x] Storage writes only what changed and splits long lists. With 500 households the visit plan takes
+    0.2 seconds on a server, down from 0.75. Not timed on a phone.
+Written, needs npm install and an Android phone to confirm:
+[ ] Camera capture, PDF card and sharing, QR scanning, encrypted password storage, safe-area layout.
+[ ] Reading certificates automatically. Needs a development build:
+      npx expo install @react-native-ml-kit/text-recognition expo-dev-client
+      npx expo run:android
+    The field reader got all 75 fields right from 20 computer-made certificates put through real OCR.
+    Real photos will be harder. Done when: 20 real sample papers are photographed and the rate is known.
+[ ] Time the app with 500 households on a 3 GB phone. Done when: it opens in under a second.
+Moved: SQLite now comes with the server, since sync is what needs proper tables.
 
 
 STAGE 4 - SERVER AND SYNC                                                     DEFERRED at your request
@@ -82,7 +95,7 @@ Order inside this stage matters: access rules before data.
    try to break ward isolation first. The app's own role checks are not enough by themselves.
 2. FastAPI: login (JWT), then /sync, then the endpoints on slides 70 and 74. Move the rules engine
    as data so phone and server give the same answer; reuse the cases in tests/.
-3. Real sync. The outbox exists; sending is simulated. Done when: a phone kept offline for 24 hours
+3. Real sync, with SQLite on the phone. The outbox exists; sending is simulated. Done when: a phone kept offline for 24 hours
    with 50 changes syncs with none lost and none doubled.
 4. SMS through a DLT-registered gateway. Registration takes weeks, so apply early.
    Never send without consent; keep the printed-card route.

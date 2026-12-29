@@ -1,7 +1,8 @@
 import { StatusBar } from 'expo-status-bar';
 import React, { useState } from 'react';
-import { ActivityIndicator, Platform, Pressable, SafeAreaView, StatusBar as RNStatusBar, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
 import { Avatar, Icon, IconName, Text, useWide } from './src/components/ui';
+import { SafeArea, SafeAreaRoot } from './src/components/SafeArea';
 import { can, Permission } from './src/engine/permissions';
 import { ApplicationsScreen } from './src/screens/ApplicationsScreen';
 import { CareScreen } from './src/screens/CareScreen';
@@ -55,17 +56,18 @@ const NAV: Record<UserRole, { tabs: PageKey[]; more: PageKey[] }> = {
 
 export default function App() {
   return (
+    <SafeAreaRoot>
     <AppStoreProvider
       loading={
         <View style={styles.loading}>
           <ActivityIndicator color={COLORS.brand} />
         </View>
       }
-      signedOut={(signIn, lang, setLanguage) => (
-        <SafeAreaView style={styles.safe}>
+      signedOut={(gate) => (
+        <SafeArea style={styles.safe}>
           <StatusBar style="dark" />
-          <SignInScreen onSignIn={signIn} lang={lang} onLanguage={setLanguage} />
-        </SafeAreaView>
+          <SignInScreen {...gate} />
+        </SafeArea>
       )}
       toast={(message) => (
         <View style={styles.toastWrap} pointerEvents="none">
@@ -78,6 +80,7 @@ export default function App() {
     >
       <Shell />
     </AppStoreProvider>
+    </SafeAreaRoot>
   );
 }
 
@@ -140,7 +143,7 @@ function Shell() {
 
   if (wide) {
     return (
-      <SafeAreaView style={[styles.safe, { flexDirection: 'row', backgroundColor: COLORS.brandDark }]}>
+      <SafeArea style={[styles.safe, { flexDirection: 'row', backgroundColor: COLORS.brandDark }]}>
         <StatusBar style="light" />
         <View style={styles.sidebar}>
           <Brand light />
@@ -152,12 +155,12 @@ function Shell() {
           <SideProfile />
         </View>
         <View style={{ flex: 1 }}>{render()}</View>
-      </SafeAreaView>
+      </SafeArea>
     );
   }
 
   return (
-    <SafeAreaView style={styles.safe}>
+    <SafeArea style={styles.safe}>
       <StatusBar style="dark" />
       <View style={styles.topbar}>
         <Brand />
@@ -174,7 +177,7 @@ function Shell() {
           <TabItem key={key} page={PAGES[key]} active={page === key} onPress={() => go(key)} />
         ))}
       </View>
-    </SafeAreaView>
+    </SafeArea>
   );
 }
 
@@ -224,8 +227,8 @@ function SideProfile() {
           <Text v="strong" style={{ fontSize: 14, lineHeight: 19 }} color="#FFFFFF" numberOfLines={1}>{session.name}</Text>
           <Text v="small" style={{ fontSize: 12, lineHeight: 16 }} color="#B9CDC9">{pick(lang, ROLE_TEXT[session.role])}{session.ward ? `, ${session.ward}` : ''}</Text>
         </View>
-        <Pressable onPress={signOut} accessibilityRole="button" accessibilityLabel={tr('Switch role', 'റോൾ മാറ്റുക')} style={styles.iconButton}>
-          <Icon name="swap-horizontal" size={20} color="#B9CDC9" />
+        <Pressable onPress={signOut} accessibilityRole="button" accessibilityLabel={tr('Sign out', 'സൈൻ ഔട്ട്')} style={styles.iconButton}>
+          <Icon name="log-out-outline" size={20} color="#B9CDC9" />
         </Pressable>
       </View>
     </View>
@@ -247,7 +250,7 @@ function TabItem({ page, active, onPress }: { page: Page; active: boolean; onPre
 
 const styles = StyleSheet.create({
   loading: { flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: COLORS.bg },
-  safe: { flex: 1, backgroundColor: COLORS.surface, paddingTop: Platform.OS === 'android' ? RNStatusBar.currentHeight ?? 0 : 0 },
+  safe: { flex: 1, backgroundColor: COLORS.surface },
   sidebar: { width: 236, padding: 16, backgroundColor: COLORS.brandDark },
   sideItem: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 42, paddingHorizontal: 12, borderRadius: RADIUS.sm + 2 },
   profile: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingTop: 12, borderTopWidth: 1, borderTopColor: 'rgba(255,255,255,0.15)' },

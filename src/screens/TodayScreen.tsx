@@ -1,6 +1,6 @@
 import React, { useMemo } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
-import { Badge, Card, Empty, Icon, IconName, PageHeader, Screen, Section, Stat, Stats, Text } from '../components/ui';
+import { Badge, Card, Empty, Icon, IconName, PageHeader, Screen, Section, Stat, Stats, Text, useShowMore } from '../components/ui';
 import { allCareEvents, isOpen } from '../engine/careSchedule';
 import { docLabel } from '../engine/documents';
 import { buildVisitPlan, VisitTask } from '../engine/worklist';
@@ -27,6 +27,7 @@ export function TodayScreen({ onOpenHousehold, onGo }: Props) {
   const { lang, tr } = useLanguage();
   const plan = useMemo(() => buildVisitPlan(data, today), [data, today]);
   const care = useMemo(() => allCareEvents(data, today).filter(isOpen), [data, today]);
+  const { shown, more } = useShowMore(plan);
   const tasks = plan.flatMap((v) => v.tasks);
   const alerts = data.schemeAlerts.filter((a) => a.newlyEligible.length > 0).slice(0, 2);
 
@@ -79,7 +80,7 @@ export function TodayScreen({ onOpenHousehold, onGo }: Props) {
 
       <Section title={tr('Who to see first', 'ആദ്യം ആരെ കാണണം')} note={tr('Most urgent household first. One visit covers everything listed.', 'ഏറ്റവും അടിയന്തരമായ വീട് ആദ്യം. ഒറ്റ സന്ദർശനത്തിൽ എല്ലാം ചെയ്യാം.')}>
         {plan.length === 0 && <Empty icon="checkmark-done-outline" title={tr('Nothing is waiting', 'ഒന്നും ബാക്കിയില്ല')} />}
-        {plan.map((visit) => (
+        {shown.map((visit) => (
           <Card key={visit.household.id} flush>
             <Pressable onPress={() => onOpenHousehold(visit.household.id)} accessibilityRole="button" style={({ pressed }) => [styles.head, pressed && { backgroundColor: COLORS.sunken }]}>
               <View style={{ flex: 1 }}>
@@ -111,6 +112,7 @@ export function TodayScreen({ onOpenHousehold, onGo }: Props) {
             })}
           </Card>
         ))}
+        {more}
       </Section>
     </Screen>
   );

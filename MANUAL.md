@@ -9,11 +9,22 @@ cd C:\Users\PRO\.gemini\antigravity\scratch\sahaaya-ai-demo
 npm run web
 ```
 
-For a phone, use `npm run tunnel` and scan the code in Expo Go. In **Settings**, choose **Reset demo data** so everything starts clean. Demo dates are set from today, so something is always due.
+For a phone, use `npm run tunnel` and scan the code in Expo Go. Run `npm install` first if you have not since the last update.
+
+**First run only:** create the admin account with a name, username and password you will remember. Leave **Also add three demo accounts** ticked. They share the password you choose:
+
+| Username | Account |
+| :--- | :--- |
+| the one you typed | Panchayat admin |
+| `sunitha` | ASHA worker, Ward 4 |
+| `biju` | Health Inspector |
+| `rajan` | Citizen |
+
+Before presenting, sign in, open **Settings** and choose **Reset demo data**. Accounts stay. Demo dates are set from today, so something is always due. The app signs out after 15 minutes without use, or if the page is reloaded.
 
 ## 1. The ASHA worker's day
 
-Continue as **ASHA worker**. **Today** lists households by urgency. Point out Omana Kuttan: a late visit, a refill, schemes and an open question, all in one visit.
+Sign in as `sunitha`. **Today** lists households by urgency. Point out Omana Kuttan: a late visit, a refill, schemes and an open question, all in one visit.
 
 ## 2. Register a household offline
 
@@ -41,11 +52,11 @@ Continue as **ASHA worker**. **Today** lists households by urgency. Point out Om
 1. **Care** shows Meera's nine-month vaccines, five days late.
 2. Press **Next day** twice. At seven days they turn red and reach the Health Inspector.
 3. **Mark as given** on one, then open **Reminders sent** to show its chain closed.
-4. Switch role to **Health Inspector** to show the same list from the other side.
+4. Sign out, then sign in as `biju` to show the same list as the Health Inspector.
 
 ## 6. Assistant
 
-Continue as **Citizen**, then **Assistant**:
+Sign in as `rajan`, then open **Assistant**:
 
 | Type | Expect |
 | :--- | :--- |
@@ -57,14 +68,23 @@ Continue as **Citizen**, then **Assistant**:
 
 ## 7. Panchayat: change a rule
 
-1. Continue as **Panchayat admin**. **Overview** shows scheme gaps with no names.
+1. Sign in as the admin. **Overview** shows scheme gaps with no names.
 2. **Schemes & rules**, old age pension. Change age 60 to 50. The panel shows who gains and who loses before anything is saved.
 3. **Publish**. Every household is re-checked.
-4. Switch to **ASHA worker**. If someone in Ward 4 became eligible, **Today** shows their name.
+4. Sign in as `sunitha`. If someone in Ward 4 became eligible, **Today** shows their name.
 5. **Settings** as admin shows the audit log and the ranking model's test results.
+
+## 8. Accounts
+
+1. As admin, **Settings**, **Add account**: create an ASHA worker for Ward 5. The temporary password appears once.
+2. Sign out and sign in with it. The app asks for a new password, then shows Ward 5 only.
+3. Type a wrong password five times to show the lock.
 
 ## Questions to expect
 
+- **How are passwords stored?** Only as salted hashes. Nobody can read them back, including the admin. See the README for details.
+- **Can someone make themselves an admin?** No. Only an admin can create staff accounts, and only an ASHA worker can create one for a family.
+
 - **Is the AI deciding who gets benefits?** No. Written rules decide. The model only orders schemes that already passed.
-- **How accurate is the model?** On invented families, its first suggestion is right 81% of the time against 75.5% for rules alone. It has not been tested on real families.
+- **How accurate is the model?** On invented families, its first suggestion is right 81% of the time against 76% for rules alone. It has not been tested on real families.
 - **Does it send SMS?** Not yet. That needs a registered gateway.

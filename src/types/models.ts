@@ -315,6 +315,7 @@ export interface OutboxItem {
 export interface AuditLogEntry {
   id: string;
   actorRole: UserRole;
+  actorName?: string;
   action: string;
   details: string;
   timestamp: string;

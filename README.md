@@ -15,14 +15,15 @@ npm start          # on a phone with Expo Go, same Wi-Fi
 npm run tunnel     # on a phone, any network
 ```
 
-Choose a role on the first screen. No password is needed in the demo. [MANUAL.md](MANUAL.md) has a walkthrough for presenting.
+The first run asks you to create the panchayat admin account. Tick **Also add three demo accounts** to get an ASHA worker, a Health Inspector and a citizen as well. [MANUAL.md](MANUAL.md) has a walkthrough for presenting.
 
 ## Check it
 
 ```bash
 npm run typecheck
 npm test
-npm run train-ml   # retrains the ranking model, about 10 seconds
+npm run train-ml       # retrains the ranking model, about 10 seconds
+npm run review-sheets  # rebuilds the sheets in docs/review
 ```
 
 ## What it does
@@ -39,13 +40,29 @@ npm run train-ml   # retrains the ranking model, about 10 seconds
 - **Care schedule.** Vaccines from the national schedule, antenatal visits, chronic-care visits and refills. Family a week before, ASHA worker after 3 days, Health Inspector after 7.
 - **Assistant.** Answers from one household's records in English or Malayalam. It does not decide eligibility or give medical advice, and sends emergencies to 108.
 
+## Accounts and passwords
+
+What you see after signing in depends on your account type. Nobody chooses their own type:
+
+- The first account on a device is the panchayat admin.
+- The admin adds ASHA workers (with a ward) and Health Inspectors.
+- An ASHA worker adds sign-ins for families in her ward.
+- New accounts get a temporary password, shown once, that must be changed at first sign-in.
+
+**How passwords are kept.** The app stores a random salt and a PBKDF2-HMAC-SHA256 hash, never the password. Browsers use 600,000 rounds. Phones use 30,000, because they have no fast built-in version, and keep the hashes in the phone's encrypted keystore instead of ordinary storage.
+
+**Other protection.** Five wrong tries lock the name for 30 seconds, doubling up to 15 minutes. The app signs out after 15 minutes without use, and whenever it is closed or reloaded.
+
+**What this does not do.** Accounts live on one device until there is a server. Household records are not encrypted in a browser, so someone with developer tools on an unlocked computer could read them. Use invented families only, for now.
+
 ## What is simulated
+
+
 
 | Part | Now |
 | :--- | :--- |
-| Sign-in | Pick a role. No account or password |
 | SMS reminders | Written to a log, never sent. "Open in SMS" uses the phone's own app |
-| Certificate reading | Works on typed or sample text. No camera yet |
+| Certificate reading | Photos can be taken or chosen. Automatic reading needs an Android development build with ML Kit; otherwise the text is typed |
 | Sync | Changes queue while offline, but nothing leaves the device |
 | Role limits | Enforced in the app only. A server must enforce them too |
 
@@ -57,9 +74,9 @@ It combines gradient boosting and a neural network. A random forest is trained t
 
 | Order by | First suggestion right | Top 3 quality (NDCG@3) |
 | :--- | :--- | :--- |
-| Rules only | 75.5% | 0.921 |
-| Ensemble | 81.2% | 0.945 |
-| Best possible on this data | 81.1% | 0.945 |
+| Rules only | 75.7% | 0.922 |
+| Ensemble | 81.1% | 0.946 |
+| Best possible on this data | 81.1% | 0.946 |
 
 The top 3 gain is 0.024 (95% interval 0.020 to 0.028). The data is synthetic: people are invented, matched by the real rules engine, and given simulated follow-up choices. **These figures show that the method works. They do not predict results with real families.**
 
@@ -69,7 +86,7 @@ Caste is not an input. Where a scheme gives priority by caste, its rule says so 
 
 ## Scheme facts
 
-Pension amounts (₹2,000 a month since November 2025) and the status of Sthree Suraksha, LIFE Mission and Ayushman Vay Vandana were checked against public sources on 29 December 2026. The other 11 schemes have not been re-checked, and the app says so on each one.
+All 19 schemes were compared with public web sources on 29 December 2026. Some of those are news or finance sites rather than government orders, so the panchayat still has to confirm them. `docs/review/schemes.html` is the sheet for that.
 
 ## Where things are
 
@@ -82,6 +99,8 @@ src/engine/                  Rules, schedules, ranking, assistant, access. No sc
   worklist.ts, analytics.ts  Visit plan and ward totals
   permissions.ts             What each role sees and does
 src/data/                    Schemes, rules and demo families
+src/auth/                    Accounts and password checks
+src/platform/                Camera, printing and other phone features
 src/store/                   Saved data and every action that changes it
 src/screens/, src/components/  Interface
 ml/trainHybridRanker.cjs     Model training

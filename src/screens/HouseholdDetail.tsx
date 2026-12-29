@@ -1,7 +1,10 @@
 import React, { useMemo, useState } from 'react';
 import { View } from 'react-native';
+import { NewAccountSheet } from '../components/AccountSheets';
 import { MemberForm } from '../components/HouseholdForm';
+import { QrCode } from '../components/QrCode';
 import { SchemeRow } from '../components/SchemeCard';
+import { Platform } from 'react-native';
 import { Badge, Banner, Button, Card, Chips, Columns, Empty, Field, Icon, Input, PageHeader, Row, Screen, Section, Sheet, Text, YesNo } from '../components/ui';
 import { allCareEvents, isOpen } from '../engine/careSchedule';
 import { docLabel, HOLDABLE_DOCS } from '../engine/documents';
@@ -15,6 +18,7 @@ import { EligibilityResult, Household, Member } from '../types/models';
 import { ageInMonths, ageInYears, formatDate } from '../utils/dates';
 import { canPrint, cardText, openSms, printCard, shareCard } from '../utils/benefitCard';
 import { useLanguage } from '../utils/i18n';
+import { cardCode } from '../utils/qr';
 
 interface Props {
   householdId: string;
@@ -32,6 +36,7 @@ export function HouseholdDetail({ householdId, initialMemberId, onBack, onOpenAp
   const [showRest, setShowRest] = useState(false);
   const [form, setForm] = useState<'add' | 'edit' | null>(null);
   const [cardOpen, setCardOpen] = useState(false);
+  const [signIn, setSignIn] = useState(false);
   const member = people.find((m) => m.id === memberId) ?? people[0];
 
   const results = useMemo(
@@ -84,6 +89,7 @@ export function HouseholdDetail({ householdId, initialMemberId, onBack, onOpenAp
             onChange={setMemberId}
           />
           {canEdit && <Button small kind="quiet" icon="person-add-outline" label={tr('Add member', 'അംഗത്തെ ചേർക്കുക')} onPress={() => setForm('add')} />}
+          {allowed('accounts.manage') && <Button small kind="quiet" icon="key-outline" label={tr('Family sign-in', 'കുടുംബ സൈൻ ഇൻ')} onPress={() => setSignIn(true)} />}
         </Row>
       </View>
 
@@ -122,6 +128,7 @@ export function HouseholdDetail({ householdId, initialMemberId, onBack, onOpenAp
 
       {form === 'add' && <MemberForm householdId={household.id} onClose={() => setForm(null)} onSaved={setMemberId} />}
       {form === 'edit' && <MemberForm householdId={household.id} member={member} onClose={() => setForm(null)} />}
+      {signIn && <NewAccountSheet household={household} onClose={() => setSignIn(false)} />}
       {cardOpen && (
         <CardSheet
           household={household}
@@ -271,6 +278,7 @@ function CardSheet({ onClose, ...card }: { household: Household; member: Member;
   const { tr } = useLanguage();
   const lang = card.household.preferredLanguage;
   const full = { ...card, today };
+  const failed = () => notify(tr('That did not work. Try again.', 'അത് നടന്നില്ല. വീണ്ടും ശ്രമിക്കുക.'));
   const canText = allowed('household.edit') && card.household.smsConsent && !!card.household.phone;
   return (
     <Sheet
@@ -290,7 +298,8 @@ function CardSheet({ onClose, ...card }: { household: Household; member: Member;
               }}
             />
           )}
-          {canPrint ? <Button grow icon="print-outline" label={tr('Print card', 'പ്രിന്റ് ചെയ്യുക')} onPress={() => printCard(full, lang)} /> : <Button grow icon="share-outline" label={tr('Share', 'പങ്കിടുക')} onPress={() => shareCard(full, lang)} />}
+          {Platform.OS !== 'web' && <Button grow kind={canPrint ? 'secondary' : 'primary'} icon="share-outline" label={tr('Share', 'പങ്കിടുക')} onPress={() => shareCard(full, lang).catch(failed)} />}
+          {canPrint && <Button grow icon="print-outline" label={tr('Print card', 'പ്രിന്റ് ചെയ്യുക')} onPress={() => printCard(full, lang).catch(failed)} />}
         </>
       }
     >
@@ -299,6 +308,10 @@ function CardSheet({ onClose, ...card }: { household: Household; member: Member;
       <View style={{ backgroundColor: COLORS.sunken, borderRadius: 10, padding: 16 }}>
         <Text selectable>{cardText(full, lang)}</Text>
       </View>
+      <Row gap={16} style={{ marginTop: 16 }}>
+        <QrCode text={cardCode(card.household.id)} />
+        <Text v="small" style={{ flex: 1 }}>{tr(`Printed on the card so an ASHA worker can open this household quickly. It holds only the code ${card.household.id}, no personal details.`, `ആശാ പ്രവർത്തകയ്ക്ക് ഈ കുടുംബം വേഗം തുറക്കാൻ കാർഡിൽ അച്ചടിക്കുന്നു. ${card.household.id} എന്ന കോഡ് മാത്രം; വ്യക്തിവിവരങ്ങളില്ല.`)}</Text>
+      </Row>
     </Sheet>
   );
 }

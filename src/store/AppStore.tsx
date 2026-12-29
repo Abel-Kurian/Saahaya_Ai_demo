@@ -1,6 +1,9 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { AppState, Platform, View } from 'react-native';
 import { can, Permission, scopeData, Session } from '../engine/permissions';
-import { loadData, saveData } from '../storage/offlineStore';
+import { Account } from '../auth/accounts';
+import { eraseAccounts } from '../auth/service';
+import { eraseData, loadData, saveData } from '../storage/offlineStore';
 import { Language } from '../types/models';
 import { todayISO } from '../utils/dates';
 import { LanguageContext } from '../utils/i18n';
@@ -14,7 +17,6 @@ interface Store {
   allowed: (p: Permission) => boolean;
   /** Runs an action on the full data. Shows the message if anything changed. */
   run: (action: (data: AppData, today: string) => AppData, message?: string) => void;
-  signIn: (session: Session) => void;
   signOut: () => void;
   setLanguage: (lang: Language) => void;
   toggleOnline: () => void;
@@ -31,10 +33,23 @@ export function useStore(): Store {
   return store;
 }
 
+export interface Gate {
+  onSignedIn: (account: Account) => void;
+  lang: Language;
+  onLanguage: (l: Language) => void;
+  /** Removes every account and every record from this device. */
+  eraseDevice: () => Promise<void>;
+  /** Shown when the app signed someone out by itself. */
+  timedOut: boolean;
+}
+
+/** Signs people out after this long without a tap or key press. */
+const IDLE_LIMIT_MS = 15 * 60_000;
+
 interface ProviderProps {
   children: React.ReactNode;
   loading: React.ReactNode;
-  signedOut: (signIn: (s: Session) => void, lang: Language, setLanguage: (l: Language) => void) => React.ReactNode;
+  signedOut: (gate: Gate) => React.ReactNode;
   toast: (message: string) => React.ReactNode;
 }
 
@@ -61,6 +76,29 @@ export function AppStoreProvider({ children, loading, signedOut, toast }: Provid
     });
   }, [full, notify]);
 
+  const [timedOut, setTimedOut] = useState(false);
+  const lastActive = useRef(Date.now());
+  const signedIn = !!full?.session;
+  useEffect(() => {
+    if (!signedIn) return;
+    lastActive.current = Date.now();
+    const touch = () => (lastActive.current = Date.now());
+    const check = () => {
+      if (Date.now() - lastActive.current < IDLE_LIMIT_MS) return;
+      setTimedOut(true);
+      setFull((d) => (d ? { ...d, session: null } : d));
+    };
+    const every = setInterval(check, 15_000);
+    // Checked at once when the app comes back, because timers stop in the background.
+    const state = AppState.addEventListener('change', (s) => s === 'active' && check());
+    if (Platform.OS === 'web') document.addEventListener('keydown', touch);
+    return () => {
+      clearInterval(every);
+      state.remove();
+      if (Platform.OS === 'web') document.removeEventListener('keydown', touch);
+    };
+  }, [signedIn]);
+
   const today = todayISO(full?.clockOffset ?? 0);
   const session = full?.session ?? null;
   const scoped = useMemo(() => (full && session ? scopeData(full, session) : null), [full, session]);
@@ -79,7 +117,6 @@ export function AppStoreProvider({ children, loading, signedOut, toast }: Provid
         setFull(next);
         if (text) notify(text);
       },
-      signIn: (s) => patch({ session: s }),
       signOut: () => patch({ session: null }),
       setLanguage: (language) => patch({ language }),
       toggleOnline: () => patch({ isOnline: !full.isOnline }),
@@ -95,16 +132,34 @@ export function AppStoreProvider({ children, loading, signedOut, toast }: Provid
   if (!full) return <>{loading}</>;
   return (
     <LanguageContext.Provider value={full.language}>
+      <View
+        style={{ flex: 1 }}
+        onStartShouldSetResponderCapture={() => {
+          lastActive.current = Date.now();
+          return false;
+        }}
+      >
       {store ? (
         <StoreContext.Provider value={store}>{children}</StoreContext.Provider>
       ) : (
-        signedOut(
-          (s) => setFull({ ...full, session: s }),
-          full.language,
-          (language) => setFull({ ...full, language })
-        )
+        signedOut({
+          onSignedIn: (a) => {
+            setTimedOut(false);
+            setFull({ ...full, session: { accountId: a.id, role: a.role, name: a.name, ward: a.ward, householdId: a.householdId } });
+          },
+          lang: full.language,
+          onLanguage: (language) => setFull({ ...full, language }),
+          eraseDevice: async () => {
+            await eraseAccounts();
+            await eraseData();
+            setTimedOut(false);
+            setFull({ ...createInitialData(), language: full.language });
+          },
+          timedOut,
+        })
       )}
       {message && toast(message)}
+      </View>
     </LanguageContext.Provider>
   );
 }

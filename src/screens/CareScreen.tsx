@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
-import { Badge, Banner, Button, Card, Chips, Empty, Field, Icon, Input, PageHeader, Row, Screen, Section, Sheet, Tabs, Text } from '../components/ui';
+import { Badge, Banner, Button, Card, Chips, Empty, Field, Icon, Input, PageHeader, Row, Screen, Section, Sheet, Tabs, Text, useShowMore } from '../components/ui';
 import { readDate } from '../components/MemberFields';
 import { allCareEvents, ancEvents, IMMUNIZATION_SCHEDULE, isOpen, pregnancyWeek, vaccineEvents } from '../engine/careSchedule';
 import { completeCare, recordBirth, recordReading, undoCare } from '../store/actions';
@@ -27,6 +27,8 @@ export function CareScreen({ onOpenHousehold }: { onOpenHousehold?: (householdId
   const forInspector = session.role === 'HI';
   const [onlyEscalated, setOnlyEscalated] = useState(forInspector);
   const list = onlyEscalated ? open.filter((e) => e.level === 3) : open;
+
+  const { shown, more } = useShowMore(list);
 
   return (
     <Screen>
@@ -68,8 +70,9 @@ export function CareScreen({ onOpenHousehold }: { onOpenHousehold?: (householdId
           {list.length === 0 ? (
             <Empty icon="checkmark-done-outline" title={tr('Nothing is due', 'ഇപ്പോൾ ഒന്നുമില്ല')} />
           ) : (
-            <Card flush>{list.map((e, i) => <EventRow key={e.id} event={e} first={i === 0} onOpen={onOpenHousehold} />)}</Card>
+            <Card flush>{shown.map((e, i) => <EventRow key={e.id} event={e} first={i === 0} onOpen={onOpenHousehold} />)}</Card>
           )}
+          {more}
         </>
       )}
       {tab === 'children' && (children.length === 0 ? <Empty icon="happy-outline" title={tr('No children registered', 'കുട്ടികളെ ചേർത്തിട്ടില്ല')} /> : children.map((c) => <ChildCard key={c.id} child={c} />))}

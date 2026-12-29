@@ -18,6 +18,8 @@ export interface EvaluationContext {
   /** Everyone in the household. Needed for household-wide facts such as "has a government employee". */
   householdMembers?: Member[];
   today?: string;
+  /** Skips the ranking model where only the outcome matters, such as ward totals. Much faster. */
+  unranked?: boolean;
 }
 
 interface Facts {
@@ -144,7 +146,7 @@ export function evaluateMemberAllSchemes(
     const rule = activeRuleFor(scheme.id, rules, today);
     if (!rule) continue;
     const base = evaluateRuleForMember(member, household, scheme, rule, { ...ctx, today });
-    results.push({ ...base, mlRanking: scoreWithHybridModel(member, household, base, rule, today) });
+    results.push({ ...base, mlRanking: ctx.unranked ? undefined : scoreWithHybridModel(member, household, base, rule, today) });
   }
   // The model only orders schemes inside a tier. It can never move one between tiers.
   return results.sort(
@@ -171,10 +173,13 @@ export function compareRules(
   today: string = todayISO()
 ): RuleImpact {
   const impact: RuleImpact = { eligibleNow: [], newlyEligible: [], noLongerEligible: [] };
+  const homes = new Map(households.map((x) => [x.id, x]));
+  const people = new Map<string, Member[]>();
+  for (const m of members) people.set(m.householdId, [...(people.get(m.householdId) ?? []), m]);
   for (const member of members) {
-    const household = households.find((x) => x.id === member.householdId);
+    const household = homes.get(member.householdId);
     if (!household) continue;
-    const ctx = { today, householdMembers: members.filter((x) => x.householdId === household.id) };
+    const ctx = { today, householdMembers: people.get(household.id) };
     const isEligible = (rule?: EligibilityRule) =>
       !!rule && evaluateRuleForMember(member, household, scheme, rule, ctx).outcome === 'eligible';
     const before = isEligible(oldRule);

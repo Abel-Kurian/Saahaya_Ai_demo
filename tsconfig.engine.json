@@ -10,5 +10,16 @@
     "skipLibCheck": true,
     "types": []
   },
-  "include": ["src/engine/**/*", "src/data/**/*", "src/store/appData.ts", "src/store/actions.ts", "src/utils/dates.ts", "src/types/**/*"]
+  "include": [
+    "src/engine/**/*",
+    "src/data/**/*",
+    "src/store/appData.ts",
+    "src/store/actions.ts",
+    "src/utils/dates.ts",
+    "src/types/**/*",
+    "src/auth/accounts.ts",
+    "src/auth/pbkdf2.ts",
+    "src/utils/qr.ts",
+    "src/storage/chunks.ts"
+  ]
 }

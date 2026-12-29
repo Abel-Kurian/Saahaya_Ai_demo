@@ -104,6 +104,19 @@ export function Row({ children, style, gap = 8, wrap }: { children: React.ReactN
   return <View style={[{ flexDirection: 'row', alignItems: 'center', gap, flexWrap: wrap ? 'wrap' : 'nowrap' }, style]}>{children}</View>;
 }
 
+const PAGE = 30;
+
+/** Draws a long list a page at a time, which keeps cheap phones responsive. */
+export function useShowMore<T>(rows: T[]): { shown: T[]; more: React.ReactNode } {
+  const { tr } = useLanguage();
+  const [count, setCount] = useState(PAGE);
+  const left = rows.length - count;
+  return {
+    shown: rows.slice(0, count),
+    more: left > 0 ? <Button kind="quiet" label={tr(`Show more (${left} left)`, `കൂടുതൽ കാണിക്കുക (${left})`)} onPress={() => setCount(count + PAGE)} /> : null,
+  };
+}
+
 export function Divider() {
   return <View style={{ height: 1, backgroundColor: COLORS.line }} />;
 }
@@ -225,9 +238,11 @@ interface InputProps {
   invalid?: boolean;
   icon?: IconName;
   onSubmit?: () => void;
+  /** Usernames: no capital letters or spelling correction. */
+  username?: boolean;
 }
 
-export function Input({ value, onChange, label, placeholder, keyboard, maxLength, multiline, invalid, icon, onSubmit }: InputProps) {
+export function Input({ username, value, onChange, label, placeholder, keyboard, maxLength, multiline, invalid, icon, onSubmit }: InputProps) {
   const [focused, setFocused] = useState(false);
   return (
     <View style={[ui.input, focused && { borderColor: COLORS.brand, borderWidth: 2, paddingHorizontal: 11 }, invalid && { borderColor: COLORS.danger }, multiline && { alignItems: 'flex-start' }]}>
@@ -242,6 +257,9 @@ export function Input({ value, onChange, label, placeholder, keyboard, maxLength
         keyboardType={keyboard}
         maxLength={maxLength}
         multiline={multiline}
+        autoCapitalize={username ? 'none' : undefined}
+        autoCorrect={username ? false : undefined}
+        autoComplete={username ? 'username' : undefined}
         onFocus={() => setFocused(true)}
         onBlur={() => setFocused(false)}
         onSubmitEditing={onSubmit}
@@ -252,7 +270,7 @@ export function Input({ value, onChange, label, placeholder, keyboard, maxLength
 }
 
 /** The field draws its own focus border, so the browser's is not needed as well. */
-const NO_OUTLINE = Platform.OS === 'web' ? ({ outlineWidth: 0 } as object) : null;
+export const NO_OUTLINE = Platform.OS === 'web' ? ({ outlineWidth: 0 } as object) : null;
 
 export type Answer = 'yes' | 'no' | 'unknown';
 

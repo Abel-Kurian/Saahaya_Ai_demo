@@ -1,11 +1,12 @@
 import React, { useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { Image, Pressable, StyleSheet, View } from 'react-native';
 import { Badge, Banner, Button, Card, Check, Chips, Empty, Field, Icon, Input, PageHeader, Row, Screen, Sheet, Tabs, Text, useWide } from '../components/ui';
 import { certificateSamples } from '../data/seedData';
 import { certificateWarnings, parseCertificate } from '../engine/certificateParser';
 import { docLabel } from '../engine/documents';
 import { findField, optionLabel } from '../engine/fields';
 import { applicationHealth } from '../engine/worklist';
+import { photoSources, PhotoSource, readText, takePhoto } from '../platform/photo';
 import { applyCertificate, moveApplication, STAGES } from '../store/actions';
 import { useStore } from '../store/AppStore';
 import { COLORS } from '../theme';
@@ -136,6 +137,9 @@ function ScanSheet({ memberId: initial, onClose }: { memberId: string; onClose: 
   const [sample, setSample] = useState<string>();
   const [text, setText] = useState('');
   const [confirmed, setConfirmed] = useState(false);
+  const [photo, setPhoto] = useState<string | null>(null);
+  const [note, setNote] = useState('');
+  const [reading, setReading] = useState(false);
   const member = data.members.find((m) => m.id === memberId)!;
   const parsed = parseCertificate(text);
   const warnings = text.trim() ? certificateWarnings(parsed, member, today) : [];
@@ -143,6 +147,18 @@ function ScanSheet({ memberId: initial, onClose }: { memberId: string; onClose: 
     setText(value);
     setSample(id);
     setConfirmed(false);
+  };
+
+  const capture = async (source: PhotoSource) => {
+    const uri = await takePhoto(source).catch(() => null);
+    if (uri === 'denied') return setNote(tr('Camera access was refused. Allow it in the phone’s settings, or choose a saved photo.', 'ക്യാമറ അനുവദിച്ചില്ല. ഫോൺ ക്രമീകരണത്തിൽ അനുവദിക്കുക, അല്ലെങ്കിൽ സേവ് ചെയ്ത ഫോട്ടോ തിരഞ്ഞെടുക്കുക.'));
+    if (!uri) return;
+    setPhoto(uri);
+    setReading(true);
+    const found = await readText(uri);
+    setReading(false);
+    update(found ?? '');
+    setNote(found === null ? tr('This device can’t read the photo by itself. Type what it says below.', 'ഈ ഉപകരണത്തിന് ഫോട്ടോ സ്വയം വായിക്കാനാവില്ല. താഴെ ടൈപ്പ് ചെയ്യുക.') : found.trim() ? '' : tr('No text was found. Try again in better light, with the paper flat.', 'എഴുത്ത് കണ്ടെത്തിയില്ല. നല്ല വെളിച്ചത്തിൽ വീണ്ടും ശ്രമിക്കുക.'));
   };
 
   const rows = (
@@ -174,11 +190,20 @@ function ScanSheet({ memberId: initial, onClose }: { memberId: string; onClose: 
         />
       }
     >
-      <Banner>{tr('Camera reading is not connected yet. Pick a sample, or type what the certificate says.', 'ക്യാമറ ഇതുവരെ ബന്ധിപ്പിച്ചിട്ടില്ല. ഒരു സാമ്പിൾ തിരഞ്ഞെടുക്കുക, അല്ലെങ്കിൽ ടൈപ്പ് ചെയ്യുക.')}</Banner>
+      {photoSources.length > 0 && (
+        <Row wrap style={{ marginBottom: 16 }}>
+          {photoSources.includes('camera') && <Button icon="camera-outline" label={tr('Take a photo', 'ഫോട്ടോ എടുക്കുക')} onPress={() => capture('camera')} />}
+          <Button kind="secondary" icon="image-outline" label={tr('Choose a photo', 'ഫോട്ടോ തിരഞ്ഞെടുക്കുക')} onPress={() => capture('library')} />
+        </Row>
+      )}
+      {photo && <Image source={{ uri: photo }} style={styles.photo} resizeMode="contain" accessibilityLabel={tr('Photo of the certificate', 'സർട്ടിഫിക്കറ്റിന്റെ ഫോട്ടോ')} />}
+      {photo && <Text v="small" style={{ marginBottom: 12 }}>{tr('The photo stays on this device and is not saved in the record.', 'ഫോട്ടോ ഈ ഉപകരണത്തിൽ തന്നെ; രേഖയിൽ സൂക്ഷിക്കില്ല.')}</Text>}
+      {reading && <Banner>{tr('Reading the photo', 'ഫോട്ടോ വായിക്കുന്നു')}</Banner>}
+      {!!note && <Banner tone="warning">{note}</Banner>}
       <Field label={tr('Whose certificate?', 'ആരുടെ സർട്ടിഫിക്കറ്റ്?')}>
         <Chips options={data.members.map((m) => ({ value: m.id, label: m.name }))} value={memberId} onChange={(id) => { setMemberId(id); setConfirmed(false); }} />
       </Field>
-      <Field label={tr('Sample certificates', 'സാമ്പിളുകൾ')}>
+      <Field label={tr('Or try a sample', 'അല്ലെങ്കിൽ സാമ്പിൾ')}>
         <Chips options={samples.map((s) => ({ value: s.id, label: s[lang] }))} value={sample} onChange={(id) => update(samples.find((s) => s.id === id)!.text, id)} />
       </Field>
       <Field label={tr('Text on the certificate', 'സർട്ടിഫിക്കറ്റിലെ എഴുത്ത്')}>
@@ -204,6 +229,7 @@ function ScanSheet({ memberId: initial, onClose }: { memberId: string; onClose: 
 }
 
 const styles = StyleSheet.create({
+  photo: { width: '100%', height: 220, borderRadius: 8, backgroundColor: COLORS.sunken, marginBottom: 6 },
   steps: { flexDirection: 'row', marginVertical: 14 },
   step: { flex: 1, minWidth: 0 },
   track: { flexDirection: 'row', alignItems: 'center', marginBottom: 4 },

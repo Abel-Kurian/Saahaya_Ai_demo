@@ -1,64 +1,198 @@
-import React from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
-import { Icon, IconName, Screen, Text } from '../components/ui';
+import React, { useEffect, useState } from 'react';
+import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
+import { Account, AuthError, MIN_PASSWORD } from '../auth/accounts';
+import { authMessage } from '../auth/messages';
+import { accounts } from '../auth/service';
+import { PasswordInput } from '../components/PasswordInput';
+import { Banner, Button, Card, Check, Field, Icon, Input, Screen, Sheet, Text } from '../components/ui';
 import { DEMO_PROFILES } from '../data/seedData';
-import { Session } from '../engine/permissions';
+import { Gate } from '../store/AppStore';
 import { COLORS, RADIUS, TOUCH } from '../theme';
-import { Language } from '../types/models';
-import { pick, ROLE_TEXT } from '../utils/i18n';
 
-const PROFILES: { session: Session; icon: IconName; en: string; ml: string }[] = [
-  { session: { role: 'ASHA', ...DEMO_PROFILES.asha }, icon: 'walk-outline', en: 'Visits families in Ward 4, checks schemes and records care', ml: 'വാർഡ് 4-ലെ കുടുംബങ്ങൾ സന്ദർശിക്കുന്നു, പദ്ധതികളും പരിചരണവും നോക്കുന്നു' },
-  { session: { role: 'CITIZEN', ...DEMO_PROFILES.citizen }, icon: 'home-outline', en: 'Sees one family’s schemes, applications and due dates', ml: 'സ്വന്തം കുടുംബത്തിന്റെ പദ്ധതികളും അപേക്ഷകളും തീയതികളും കാണുന്നു' },
-  { session: { role: 'HI', ...DEMO_PROFILES.inspector }, icon: 'medkit-outline', en: 'Follows up care that is a week or more late', ml: 'ഒരാഴ്ചയിലേറെ വൈകിയ പരിചരണം പിന്തുടരുന്നു' },
-  { session: { role: 'ADMIN', ...DEMO_PROFILES.admin }, icon: 'business-outline', en: 'Edits scheme rules, answers grievances, sees ward totals', ml: 'പദ്ധതി ചട്ടങ്ങൾ, പരാതികൾ, വാർഡ് കണക്കുകൾ' },
+const DEMO_USERS = [
+  { username: 'sunitha', role: 'ASHA' as const, name: DEMO_PROFILES.asha.name, ward: DEMO_PROFILES.asha.ward },
+  { username: 'biju', role: 'HI' as const, name: DEMO_PROFILES.inspector.name },
+  { username: 'rajan', role: 'CITIZEN' as const, name: DEMO_PROFILES.citizen.name, householdId: DEMO_PROFILES.citizen.householdId },
 ];
 
-export function SignInScreen({ onSignIn, lang, onLanguage }: { onSignIn: (s: Session) => void; lang: Language; onLanguage: (l: Language) => void }) {
+type Step = 'loading' | 'unsupported' | 'setup' | 'signin' | 'change';
+
+/** Everything before the app itself: first-time setup, sign-in, and replacing a temporary password. */
+export function SignInScreen(gate: Gate) {
+  const { lang, onLanguage, onSignedIn, timedOut } = gate;
   const tr = (en: string, ml: string) => (lang === 'ml' ? ml : en);
+  const [step, setStep] = useState<Step>('loading');
+  const [pending, setPending] = useState<{ account: Account; password: string } | null>(null);
+
+  const refresh = () => {
+    if (!accounts) return setStep('unsupported');
+    accounts.isEmpty().then((empty) => setStep(empty ? 'setup' : 'signin'), () => setStep('unsupported'));
+  };
+  useEffect(refresh, []);
+
   return (
     <Screen narrow>
-      <View style={styles.top}>
-        <View style={styles.mark}>
-          <Icon name="people" size={24} color="#FFFFFF" />
-        </View>
-        <Pressable onPress={() => onLanguage(lang === 'en' ? 'ml' : 'en')} accessibilityRole="button" style={styles.lang}>
-          <Text v="strong" color={COLORS.brand} style={{ fontSize: 14 }}>{lang === 'en' ? 'മലയാളം' : 'English'}</Text>
-        </Pressable>
-      </View>
-      <Text v="title" style={{ fontSize: 28, lineHeight: 38 }} accessibilityRole="header">{tr('Sahaaya', 'സഹായ')}</Text>
-      <Text style={{ fontSize: 17, lineHeight: 26, marginTop: 4, marginBottom: 32, maxWidth: 520 }}>
-        {tr('Welfare schemes and health reminders for every household, through the ASHA worker.', 'ആശാ പ്രവർത്തകയിലൂടെ എല്ലാ കുടുംബങ്ങൾക്കും ക്ഷേമ പദ്ധതികളും ആരോഗ്യ ഓർമ്മപ്പെടുത്തലുകളും.')}
-      </Text>
-      <Text v="heading" style={{ marginBottom: 10 }}>{tr('Continue as', 'ഇങ്ങനെ തുടരുക')}</Text>
-      <View style={styles.list}>
-        {PROFILES.map((p, i) => (
-          <Pressable
-            key={p.session.role}
-            onPress={() => onSignIn(p.session)}
-            accessibilityRole="button"
-            style={({ pressed }) => [styles.item, i > 0 && { borderTopWidth: 1, borderTopColor: COLORS.line }, pressed && { backgroundColor: COLORS.sunken }]}
-          >
-            <Icon name={p.icon} size={24} color={COLORS.brand} />
-            <View style={{ flex: 1 }}>
-              <Text v="strong">{pick(lang, ROLE_TEXT[p.session.role])}</Text>
-              <Text v="small" style={{ fontSize: 14 }}>{tr(p.en, p.ml)}</Text>
-            </View>
-            <Icon name="chevron-forward" size={20} />
+      <View style={styles.column}>
+        <View style={styles.top}>
+          <View style={styles.mark}><Icon name="people" size={24} color="#FFFFFF" /></View>
+          <Pressable onPress={() => onLanguage(lang === 'en' ? 'ml' : 'en')} accessibilityRole="button" style={styles.lang}>
+            <Text v="strong" color={COLORS.brand} style={{ fontSize: 14 }}>{lang === 'en' ? 'മലയാളം' : 'English'}</Text>
           </Pressable>
-        ))}
+        </View>
+        <Text v="title" style={{ fontSize: 28, lineHeight: 38 }} accessibilityRole="header">{tr('Sahaaya', 'സഹായ')}</Text>
+        <Text style={{ fontSize: 16, lineHeight: 25, marginBottom: 24 }}>
+          {tr('Welfare schemes and health reminders for every household.', 'എല്ലാ കുടുംബങ്ങൾക്കും ക്ഷേമ പദ്ധതികളും ആരോഗ്യ ഓർമ്മപ്പെടുത്തലുകളും.')}
+        </Text>
+
+        {step === 'loading' && <ActivityIndicator color={COLORS.brand} />}
+        {step === 'unsupported' && (
+          <Banner tone="danger">{tr('This phone can’t store passwords safely yet, so sign-in is off. Stop the app, run “npm install” in the project folder, then start it again.', 'ഈ ഫോണിൽ പാസ്‌വേഡ് സുരക്ഷിതമായി സൂക്ഷിക്കാൻ ഇപ്പോൾ കഴിയില്ല. പ്രോജക്റ്റ് ഫോൾഡറിൽ “npm install” പ്രവർത്തിപ്പിച്ച് വീണ്ടും തുടങ്ങുക.')}</Banner>
+        )}
+        {step === 'setup' && <SetUp tr={tr} onDone={onSignedIn} />}
+        {step === 'signin' && (
+          <SignIn
+            tr={tr}
+            timedOut={timedOut}
+            onErase={async () => { await gate.eraseDevice(); refresh(); }}
+            onDone={(account, password) => {
+              if (!account.mustChange) return onSignedIn(account);
+              setPending({ account, password });
+              setStep('change');
+            }}
+          />
+        )}
+        {step === 'change' && pending && <ReplacePassword tr={tr} {...pending} onDone={onSignedIn} />}
       </View>
-      <Text v="small" style={{ marginTop: 16 }}>
-        {tr('Demonstration version. All families are invented, and no password is needed. Real sign-in arrives with the server.', 'ഇത് ഒരു ഡെമോ പതിപ്പാണ്. എല്ലാ കുടുംബങ്ങളും സാങ്കൽപ്പികമാണ്; പാസ്‌വേഡ് ആവശ്യമില്ല.')}
-      </Text>
     </Screen>
   );
 }
 
+type Tr = (en: string, ml: string) => string;
+
+function SetUp({ tr, onDone }: { tr: Tr; onDone: (a: Account) => void }) {
+  const [name, setName] = useState('');
+  const [username, setUsername] = useState('');
+  const [password, setPassword] = useState('');
+  const [again, setAgain] = useState('');
+  const [demo, setDemo] = useState(true);
+  const [error, setError] = useState<AuthError | 'mismatch' | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const submit = async () => {
+    if (busy) return;
+    if (password !== again) return setError('mismatch');
+    setBusy(true);
+    const result = await accounts!.setUp({ name, username, password }, demo ? DEMO_USERS : []);
+    setBusy(false);
+    if (result.ok) onDone(result.account);
+    else setError(result.error);
+  };
+
+  return (
+    <Card style={{ padding: 20 }}>
+      <Text v="heading" style={{ fontSize: 18 }}>{tr('Set up this device', 'ഈ ഉപകരണം സജ്ജമാക്കുക')}</Text>
+      <Text style={{ marginTop: 4, marginBottom: 16 }}>{tr('Create the panchayat admin account. The admin then gives sign-ins to ASHA workers and the Health Inspector.', 'പഞ്ചായത്ത് അഡ്മിൻ അക്കൗണ്ട് ഉണ്ടാക്കുക. ആശാ പ്രവർത്തകർക്കും ഹെൽത്ത് ഇൻസ്പെക്ടർക്കും അഡ്മിൻ അക്കൗണ്ട് നൽകും.')}</Text>
+      {error && <Banner tone="danger">{error === 'mismatch' ? tr('The two passwords are different.', 'രണ്ട് പാസ്‌വേഡുകളും ഒന്നല്ല.') : authMessage(error, tr)}</Banner>}
+      <Field label={tr('Your name', 'നിങ്ങളുടെ പേര്')}><Input label={tr('Your name', 'പേര്')} value={name} onChange={setName} /></Field>
+      <Field label={tr('Username', 'യൂസർനെയിം')}><Input username label={tr('Username', 'യൂസർനെയിം')} value={username} onChange={setUsername} /></Field>
+      <Field label={tr('Password', 'പാസ്‌വേഡ്')} hint={tr(`At least ${MIN_PASSWORD} characters. A few words together work well.`, `കുറഞ്ഞത് ${MIN_PASSWORD} അക്ഷരങ്ങൾ.`)}>
+        <PasswordInput isNew label={tr('Password', 'പാസ്‌വേഡ്')} showLabel={tr('Show password', 'പാസ്‌വേഡ് കാണിക്കുക')} value={password} onChange={setPassword} />
+      </Field>
+      <Field label={tr('Password again', 'പാസ്‌വേഡ് വീണ്ടും')}>
+        <PasswordInput isNew label={tr('Password again', 'പാസ്‌വേഡ് വീണ്ടും')} showLabel={tr('Show second password', 'രണ്ടാമത്തേത് കാണിക്കുക')} value={again} onChange={setAgain} onSubmit={submit} />
+      </Field>
+      <Check checked={demo} onChange={setDemo} label={tr('Also add three demo accounts', 'മൂന്ന് ഡെമോ അക്കൗണ്ടുകളും ചേർക്കുക')} />
+      {demo && <Text v="small" style={{ marginBottom: 12, marginLeft: 32 }}>{tr('sunitha (ASHA worker), biju (Health Inspector) and rajan (citizen). They use the password you chose above. For demonstrations only.', 'sunitha (ആശ), biju (ഹെൽത്ത് ഇൻസ്പെക്ടർ), rajan (പൗരൻ). മുകളിലെ അതേ പാസ്‌വേഡ്. ഡെമോയ്ക്ക് മാത്രം.')}</Text>}
+      <Button label={busy ? tr('Creating account', 'അക്കൗണ്ട് ഉണ്ടാക്കുന്നു') : tr('Create account', 'അക്കൗണ്ട് ഉണ്ടാക്കുക')} disabled={busy || !name.trim() || !username || !password || !again} onPress={submit} />
+    </Card>
+  );
+}
+
+function SignIn({ tr, timedOut, onDone, onErase }: { tr: Tr; timedOut: boolean; onDone: (a: Account, password: string) => void; onErase: () => Promise<void> }) {
+  const [username, setUsername] = useState('');
+  const [password, setPassword] = useState('');
+  const [message, setMessage] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [help, setHelp] = useState(false);
+  const [confirm, setConfirm] = useState('');
+
+  const submit = async () => {
+    if (busy || !username.trim() || !password) return;
+    setBusy(true);
+    const result = await accounts!.signIn(username, password);
+    setBusy(false);
+    if (result.ok) return onDone(result.account, password);
+    setPassword('');
+    setMessage(authMessage(result.error, tr, result.waitSeconds));
+  };
+
+  return (
+    <Card style={{ padding: 20 }}>
+      <Text v="heading" style={{ fontSize: 18, marginBottom: 16 }}>{tr('Sign in', 'സൈൻ ഇൻ')}</Text>
+      {message ? <Banner tone="danger">{message}</Banner> : timedOut && <Banner>{tr('You were signed out after 15 minutes without use.', '15 മിനിറ്റ് ഉപയോഗിക്കാത്തതിനാൽ സൈൻ ഔട്ട് ചെയ്തു.')}</Banner>}
+      <Field label={tr('Username', 'യൂസർനെയിം')}><Input username label={tr('Username', 'യൂസർനെയിം')} value={username} onChange={setUsername} /></Field>
+      <Field label={tr('Password', 'പാസ്‌വേഡ്')}>
+        <PasswordInput label={tr('Password', 'പാസ്‌വേഡ്')} showLabel={tr('Show password', 'പാസ്‌വേഡ് കാണിക്കുക')} value={password} onChange={setPassword} onSubmit={submit} />
+      </Field>
+      <Button label={busy ? tr('Checking', 'പരിശോധിക്കുന്നു') : tr('Sign in', 'സൈൻ ഇൻ')} disabled={busy || !username.trim() || !password} onPress={submit} />
+      <View style={{ marginTop: 8 }}><Button kind="quiet" label={tr('Can’t sign in?', 'സൈൻ ഇൻ ചെയ്യാനാവുന്നില്ലേ?')} onPress={() => setHelp(true)} /></View>
+
+      <Sheet visible={help} onClose={() => setHelp(false)} title={tr('Can’t sign in?', 'സൈൻ ഇൻ ചെയ്യാനാവുന്നില്ലേ?')}>
+        <Text style={{ marginBottom: 10 }}>{tr('Families: ask your ASHA worker for a new password.', 'കുടുംബങ്ങൾ: ആശാ പ്രവർത്തകയോട് പുതിയ പാസ്‌വേഡ് ചോദിക്കുക.')}</Text>
+        <Text style={{ marginBottom: 20 }}>{tr('ASHA workers and the Health Inspector: ask the panchayat admin.', 'ആശാ പ്രവർത്തകരും ഹെൽത്ത് ഇൻസ്പെക്ടറും: പഞ്ചായത്ത് അഡ്മിനോട് ചോദിക്കുക.')}</Text>
+        <Text v="heading">{tr('The admin password is lost', 'അഡ്മിൻ പാസ്‌വേഡ് നഷ്ടപ്പെട്ടു')}</Text>
+        <Text style={{ marginTop: 4, marginBottom: 12 }}>{tr('Passwords can’t be recovered, because the app never keeps them. You can erase this device and start again. Every account and every household record on it will be gone.', 'പാസ്‌വേഡ് വീണ്ടെടുക്കാനാവില്ല. ഈ ഉപകരണം മായ്ച്ച് വീണ്ടും തുടങ്ങാം; എല്ലാ അക്കൗണ്ടുകളും കുടുംബ വിവരങ്ങളും നഷ്ടപ്പെടും.')}</Text>
+        <Field label={tr('Type ERASE to confirm', 'ഉറപ്പാക്കാൻ ERASE എന്ന് ടൈപ്പ് ചെയ്യുക')}><Input username label={tr('Type ERASE', 'ERASE')} value={confirm} onChange={setConfirm} /></Field>
+        <Button kind="danger" label={tr('Erase this device', 'ഉപകരണം മായ്ക്കുക')} disabled={confirm.trim().toUpperCase() !== 'ERASE'} onPress={async () => { setHelp(false); await onErase(); }} />
+      </Sheet>
+    </Card>
+  );
+}
+
+function ReplacePassword({ tr, account, password, onDone }: { tr: Tr; account: Account; password: string; onDone: (a: Account) => void }) {
+  return (
+    <Card style={{ padding: 20 }}>
+      <Text v="heading" style={{ fontSize: 18 }}>{tr(`Welcome, ${account.name}`, `സ്വാഗതം, ${account.name}`)}</Text>
+      <Text style={{ marginTop: 4, marginBottom: 16 }}>{tr('Choose your own password. The temporary one will stop working.', 'സ്വന്തം പാസ്‌വേഡ് തിരഞ്ഞെടുക്കുക. താൽക്കാലികമായത് ഇനി പ്രവർത്തിക്കില്ല.')}</Text>
+      <NewPassword tr={tr} accountId={account.id} current={password} onDone={onDone} />
+    </Card>
+  );
+}
+
+/** Asks for a new password twice. Without `current`, asks for the present one too. */
+export function NewPassword({ tr, accountId, current, onDone }: { tr: Tr; accountId: string; current?: string; onDone: (a: Account) => void }) {
+  const [old, setOld] = useState('');
+  const [next, setNext] = useState('');
+  const [again, setAgain] = useState('');
+  const [message, setMessage] = useState('');
+  const [busy, setBusy] = useState(false);
+  const submit = async () => {
+    if (busy) return;
+    if (next !== again) return setMessage(tr('The two passwords are different.', 'രണ്ട് പാസ്‌വേഡുകളും ഒന്നല്ല.'));
+    setBusy(true);
+    const result = await accounts!.changePassword(accountId, current ?? old, next);
+    setBusy(false);
+    if (result.ok) onDone(result.account);
+    else setMessage(result.error === 'wrong' ? tr('Your present password is not right.', 'ഇപ്പോഴത്തെ പാസ്‌വേഡ് ശരിയല്ല.') : authMessage(result.error, tr));
+  };
+  return (
+    <View>
+      {!!message && <Banner tone="danger">{message}</Banner>}
+      {current === undefined && (
+        <Field label={tr('Present password', 'ഇപ്പോഴത്തെ പാസ്‌വേഡ്')}><PasswordInput label={tr('Present password', 'ഇപ്പോഴത്തെ പാസ്‌വേഡ്')} showLabel={tr('Show present password', 'കാണിക്കുക')} value={old} onChange={setOld} /></Field>
+      )}
+      <Field label={tr('New password', 'പുതിയ പാസ്‌വേഡ്')} hint={tr(`At least ${MIN_PASSWORD} characters.`, `കുറഞ്ഞത് ${MIN_PASSWORD} അക്ഷരങ്ങൾ.`)}>
+        <PasswordInput isNew label={tr('New password', 'പുതിയ പാസ്‌വേഡ്')} showLabel={tr('Show new password', 'കാണിക്കുക')} value={next} onChange={setNext} />
+      </Field>
+      <Field label={tr('New password again', 'പുതിയ പാസ്‌വേഡ് വീണ്ടും')}><PasswordInput isNew label={tr('New password again', 'പുതിയ പാസ്‌വേഡ് വീണ്ടും')} showLabel={tr('Show second password', 'രണ്ടാമത്തേത് കാണിക്കുക')} value={again} onChange={setAgain} onSubmit={submit} /></Field>
+      <Button label={busy ? tr('Saving', 'സേവ് ചെയ്യുന്നു') : tr('Save password', 'പാസ്‌വേഡ് സേവ് ചെയ്യുക')} disabled={busy || !next || !again || (current === undefined && !old)} onPress={submit} />
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
+  column: { width: '100%', maxWidth: 460, alignSelf: 'center' },
   top: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 24, marginBottom: 20 },
   mark: { width: 48, height: 48, borderRadius: 12, backgroundColor: COLORS.brand, alignItems: 'center', justifyContent: 'center' },
   lang: { minHeight: TOUCH, justifyContent: 'center', paddingHorizontal: 14, borderRadius: RADIUS.sm + 2, borderWidth: 1, borderColor: COLORS.lineStrong, backgroundColor: COLORS.surface },
-  list: { backgroundColor: COLORS.surface, borderRadius: RADIUS.md, borderWidth: 1, borderColor: COLORS.line, overflow: 'hidden' },
-  item: { flexDirection: 'row', alignItems: 'center', gap: 16, padding: 16, minHeight: 72 },
 });

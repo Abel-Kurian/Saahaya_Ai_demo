@@ -282,11 +282,13 @@ export function runReminders(
   const have = new Set(existing.map((r) => r.id));
   const openIds = new Set(events.filter(isOpen).map((e) => e.id));
   const added: ReminderLog[] = [];
+  const memberById = new Map(members.map((m) => [m.id, m]));
+  const householdById = new Map(households.map((h) => [h.id, h]));
 
   for (const event of events) {
     if (!isOpen(event)) continue;
-    const member = members.find((m) => m.id === event.memberId);
-    const household = households.find((h) => h.id === event.householdId);
+    const member = memberById.get(event.memberId);
+    const household = householdById.get(event.householdId);
     if (!member || !household) continue;
     const plan: [1 | 2 | 3, number][] = [
       [1, -ESCALATION.remindBeforeDays],

@@ -51,7 +51,7 @@ function commit(before: AppData, next: Partial<AppData>, today: string, change: 
       ...before,
       ...next,
       auditLog: [
-        { id: newId('aud'), actorRole: session.role, action: change.action, details: change.details, timestamp: now },
+        { id: newId('aud'), actorRole: session.role, actorName: session.name, action: change.action, details: change.details, timestamp: now },
         ...before.auditLog,
       ].slice(0, 300),
       outbox: queued ? [{ ...change.outbox!, id: newId('ob'), createdAt: now }, ...before.outbox] : before.outbox,
@@ -333,6 +333,11 @@ export function updateGrievance(data: AppData, today: string, id: string, change
   return commit(data, { grievances: replace(data.grievances, next) }, today, {
     permission: 'grievance.resolve', action: next.status === 'Resolved' ? 'Grievance closed' : 'Grievance assigned', details: `${row.category}, ${row.ward}`,
   });
+}
+
+/** Puts a sign-in event in the audit log. Never includes a password. */
+export function logAccountEvent(data: AppData, today: string, action: string, details: string): AppData {
+  return commit(data, {}, today, { permission: 'accounts.manage', action, details });
 }
 
 /** Stand-in for the real sync service, which is planned for a later phase. Nothing leaves the device. */

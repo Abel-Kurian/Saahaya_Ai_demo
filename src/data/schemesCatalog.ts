@@ -44,6 +44,7 @@ export const SCHEMES_CATALOG: Scheme[] = [
     monthlyValueInr: 600,
     whereToApply: 'Kerala Social Security Mission / Municipality Ward',
     availability: 'open',
+    lastChecked: '2026-12-29',
   },
   {
     id: 'widow_pension',
@@ -116,6 +117,9 @@ export const SCHEMES_CATALOG: Scheme[] = [
     monthlyValueInr: 600,
     whereToApply: 'Kerala Social Security Mission / Anganwadi / ASHA',
     availability: 'open',
+    lastChecked: '2026-12-29',
+    statusNote: 'Some sources say the family must be below the poverty line, and payments were months late in 2025. Ask before applying',
+    statusNoteMl: 'കുടുംബം ദാരിദ്ര്യരേഖയ്ക്ക് താഴെയാകണമെന്ന് ചില സ്രോതസ്സുകൾ പറയുന്നു; 2025-ൽ തുക മാസങ്ങൾ വൈകി. അപേക്ഷിക്കും മുമ്പ് ചോദിക്കുക',
   },
   {
     id: 'kasp_pmjay',
@@ -130,6 +134,7 @@ export const SCHEMES_CATALOG: Scheme[] = [
     perHousehold: true,
     renewalMonths: 12,
     availability: 'open',
+    lastChecked: '2026-12-29',
   },
   {
     id: 'ayushman_vay_vandana',
@@ -152,11 +157,12 @@ export const SCHEMES_CATALOG: Scheme[] = [
     nameMl: 'പ്രധാനമന്ത്രി മാതൃവന്ദന യോജന (PMMVY)',
     level: 'Centre',
     category: 'Mother & Child',
-    benefit: '₹5,000–₹6,000 maternity cash benefit (first child / second girl)',
-    benefitMl: 'ഗർഭിണികൾക്കും മുലയൂട്ടുന്ന അമ്മമാർക്കും ₹5,000 ധനസഹായം',
+    benefit: '₹5,000 for the first child, or ₹6,000 if the second child is a girl',
+    benefitMl: 'ആദ്യ കുട്ടിക്ക് ₹5,000; രണ്ടാമത്തേത് പെൺകുട്ടിയെങ്കിൽ ₹6,000',
     monthlyValueInr: 833,
     whereToApply: 'Anganwadi Centre / ASHA Worker / PMMVY Portal',
     availability: 'open',
+    lastChecked: '2026-12-29',
   },
   {
     id: 'jsy',
@@ -164,11 +170,14 @@ export const SCHEMES_CATALOG: Scheme[] = [
     nameMl: 'ജനനി സുരക്ഷാ യോജന (JSY)',
     level: 'Centre',
     category: 'Mother & Child',
-    benefit: '₹700–₹1,400 institutional delivery cash assistance',
-    benefitMl: 'ആശുപത്രി പ്രസവത്തിന് ₹700–₹1,400 ധനസഹായം',
+    benefit: '₹700 in rural areas, ₹600 in urban areas, for a hospital delivery',
+    benefitMl: 'ആശുപത്രി പ്രസവത്തിന് ഗ്രാമത്തിൽ ₹700, നഗരത്തിൽ ₹600',
     monthlyValueInr: 500,
     whereToApply: 'PHC / Govt Hospital / ASHA Worker',
     availability: 'open',
+    lastChecked: '2026-12-29',
+    statusNote: 'Sources differ on whether help stops after two births. Ask at the health centre',
+    statusNoteMl: 'രണ്ട് പ്രസവത്തിന് ശേഷം സഹായമുണ്ടോ എന്നതിൽ വ്യക്തതയില്ല. ആരോഗ്യകേന്ദ്രത്തിൽ ചോദിക്കുക',
   },
   {
     id: 'uip',
@@ -182,6 +191,7 @@ export const SCHEMES_CATALOG: Scheme[] = [
     whereToApply: 'Sub-Centre / PHC / Anganwadi / ASHA',
     noApplication: true,
     availability: 'open',
+    lastChecked: '2026-12-29',
   },
   {
     id: 'life_mission',
@@ -205,12 +215,13 @@ export const SCHEMES_CATALOG: Scheme[] = [
     nameMl: 'പ്രധാനമന്ത്രി ഉജ്ജ്വല യോജന',
     level: 'Centre',
     category: 'Housing & Fuel',
-    benefit: 'Free LPG connection + ₹1,600 support & refill subsidy',
-    benefitMl: 'സൗജന്യ ഗ്യാസ് കണക്ഷനും സബ്സിഡിയും',
+    benefit: 'Free LPG connection, first refill and stove. ₹300 off later refills',
+    benefitMl: 'സൗജന്യ ഗ്യാസ് കണക്ഷൻ, ആദ്യ സിലിണ്ടർ, സ്റ്റൗ. തുടർന്നുള്ള സിലിണ്ടറിന് ₹300 ഇളവ്',
     monthlyValueInr: 450,
     whereToApply: 'Nearest LPG Distributor / PMUY Portal',
     perHousehold: true,
     availability: 'open',
+    lastChecked: '2026-12-29',
   },
   {
     id: 'pm_kisan',
@@ -223,6 +234,9 @@ export const SCHEMES_CATALOG: Scheme[] = [
     monthlyValueInr: 500,
     whereToApply: 'Krishi Bhavan / PM-KISAN Portal / Akshaya',
     availability: 'open',
+    lastChecked: '2026-12-29',
+    statusNote: 'Families with a retired member drawing a pension of ₹10,000 or more are left out. Lower-grade government staff may still qualify',
+    statusNoteMl: 'മാസം ₹10,000-ഓ അതിലധികമോ പെൻഷനുള്ളവർ ഒഴിവാകും. താഴ്ന്ന തസ്തികയിലെ സർക്കാർ ജീവനക്കാർക്ക് അർഹതയുണ്ടാകാം',
   },
   {
     id: 'pm_sym',
@@ -235,6 +249,7 @@ export const SCHEMES_CATALOG: Scheme[] = [
     monthlyValueInr: 500,
     whereToApply: 'CSC / Akshaya Centre / maandhan.in',
     availability: 'open',
+    lastChecked: '2026-12-29',
   },
   {
     id: 'egrantz',
@@ -248,6 +263,9 @@ export const SCHEMES_CATALOG: Scheme[] = [
     whereToApply: 'e-Grantz 3.0 Kerala Portal / Institution',
     renewalMonths: 12,
     availability: 'open',
+    lastChecked: '2026-12-29',
+    statusNote: 'OBC families need a yearly income of ₹1 lakh or less. The portal opens each scheme on its own dates',
+    statusNoteMl: 'OBC കുടുംബങ്ങളുടെ വാർഷിക വരുമാനം ₹1 ലക്ഷമോ അതിൽ കുറവോ ആകണം. ഓരോ പദ്ധതിക്കും പ്രത്യേക തീയതിയുണ്ട്',
   },
   {
     id: 'sukanya_samriddhi',
@@ -260,6 +278,7 @@ export const SCHEMES_CATALOG: Scheme[] = [
     monthlyValueInr: 400,
     whereToApply: 'India Post Office / Authorised Bank',
     availability: 'open',
+    lastChecked: '2026-12-29',
   },
 ];
 
@@ -375,24 +394,26 @@ export const DEFAULT_RULES: EligibilityRule[] = [
     docs: [DOC.ration, DOC.aadhaar, DOC.bank],
   }),
   finishRule({
-    schemeId: 'pm_kisan', version: 1, effectiveFrom: '2026-01-01', urgency: 2,
+    schemeId: 'pm_kisan', version: 2, effectiveFrom: '2026-01-01', urgency: 2,
     all: [m('occupation', 'in', ['farmer']), h('landCents', '>', 0)],
-    none: [m('isTaxPayer', '=', true)],
+    none: [m('isTaxPayer', '=', true), h('hasGovtEmployee', '=', true)],
     docs: [DOC.land, DOC.aadhaar, DOC.bank],
   }),
   finishRule({
-    schemeId: 'pm_sym', version: 1, effectiveFrom: '2026-01-01', urgency: 1,
+    schemeId: 'pm_sym', version: 2, effectiveFrom: '2026-01-01', urgency: 1,
     all: [m('occupation', 'in', ['unorganised']), m('age', '>=', 18), m('age', '<=', 40), m('monthlyIncome', '<=', 15000)],
-    none: [m('hasEpfEsi', '=', true)],
+    none: [m('hasEpfEsi', '=', true), m('isTaxPayer', '=', true)],
     docs: [DOC.aadhaar, DOC.bank],
   }),
   finishRule({
-    schemeId: 'egrantz', version: 2, effectiveFrom: '2026-01-01', urgency: 2,
+    schemeId: 'egrantz', version: 3, effectiveFrom: '2026-01-01', urgency: 2,
     all: [
       m('isStudying', '=', true),
       m('educationLevel', 'in', ['higher_secondary', 'diploma', 'degree', 'postgraduate']),
-      m('casteCategory', 'in', ['SC', 'ST', 'OBC']), LOW_INCOME,
+      m('casteCategory', 'in', ['SC', 'ST', 'OBC']),
     ],
+    // SC and ST students have no income limit. OBC families do.
+    any: [m('casteCategory', 'in', ['SC', 'ST']), LOW_INCOME],
     docs: [DOC.caste, DOC.income, DOC.bonafide, DOC.bank],
   }),
   finishRule({

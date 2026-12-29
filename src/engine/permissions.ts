@@ -11,13 +11,14 @@ export type Permission =
   | 'grievance.create'
   | 'grievance.resolve'
   | 'analytics.view'
-  | 'audit.view';
+  | 'audit.view'
+  | 'accounts.manage';
 
 const GRANTS: Record<UserRole, Permission[]> = {
-  ASHA: ['household.view', 'household.edit', 'application.update', 'care.view', 'care.update', 'grievance.create'],
+  ASHA: ['household.view', 'household.edit', 'application.update', 'care.view', 'care.update', 'grievance.create', 'accounts.manage'],
   HI: ['care.view', 'care.update', 'analytics.view'],
   // The panchayat works with ward totals. It never opens a household record.
-  ADMIN: ['rules.edit', 'grievance.resolve', 'analytics.view', 'audit.view'],
+  ADMIN: ['rules.edit', 'grievance.resolve', 'analytics.view', 'audit.view', 'accounts.manage'],
   CITIZEN: ['household.view', 'care.view', 'grievance.create'],
 };
 
@@ -26,6 +27,7 @@ export function can(role: UserRole, permission: Permission): boolean {
 }
 
 export interface Session {
+  accountId?: string;
   role: UserRole;
   name: string;
   ward?: string;

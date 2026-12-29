@@ -1,6 +1,8 @@
 import React, { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { Button, Card, Chips, Icon, IconName, PageHeader, Row, Screen, Section, Sheet, Text } from '../components/ui';
+import { AccountList } from '../components/AccountSheets';
+import { NewPassword } from './SignInScreen';
 import { getHybridModelMetadata, ModelMetrics } from '../engine/mlRanker';
 import { simulateSync } from '../store/actions';
 import { useStore } from '../store/AppStore';
@@ -17,11 +19,12 @@ export function SettingsScreen({ links, onGo }: Props) {
   const { data, session, today, signOut, setLanguage, toggleOnline, run, advanceDay, resetDemo, allowed, notify } = useStore();
   const { lang, tr } = useLanguage();
   const [confirmReset, setConfirmReset] = useState(false);
+  const [changing, setChanging] = useState(false);
   const writes = session.role === 'ASHA';
 
   return (
     <Screen narrow>
-      <PageHeader title={tr('Settings', 'ക്രമീകരണങ്ങൾ')} subtitle={`${session.name}, ${pick(lang, ROLE_TEXT[session.role])}`} action={<Button kind="secondary" icon="swap-horizontal" label={tr('Switch role', 'റോൾ മാറ്റുക')} onPress={signOut} />} />
+      <PageHeader title={tr('Settings', 'ക്രമീകരണങ്ങൾ')} subtitle={`${session.name}, ${pick(lang, ROLE_TEXT[session.role])}`} action={<Button kind="secondary" icon="log-out-outline" label={tr('Sign out', 'സൈൻ ഔട്ട്')} onPress={signOut} />} />
 
       {links.length > 0 && (
         <Card flush>
@@ -34,6 +37,11 @@ export function SettingsScreen({ links, onGo }: Props) {
           ))}
         </Card>
       )}
+
+      <Section title={tr('Your password', 'നിങ്ങളുടെ പാസ്‌വേഡ്')}>
+        <Button kind="secondary" icon="key-outline" label={tr('Change password', 'പാസ്‌വേഡ് മാറ്റുക')} onPress={() => setChanging(true)} />
+      </Section>
+      {allowed('accounts.manage') && <AccountList onlyHouseholdIds={session.role === 'ADMIN' ? undefined : data.households.map((h) => h.id)} />}
 
       <Section title={tr('Language', 'ഭാഷ')}>
         <Chips options={[{ value: 'en', label: 'English' }, { value: 'ml', label: 'മലയാളം' }]} value={data.language} onChange={setLanguage} />
@@ -67,7 +75,7 @@ export function SettingsScreen({ links, onGo }: Props) {
               <View key={a.id} style={[{ padding: 14 }, i > 0 && styles.line]}>
                 <Text v="strong" style={{ fontSize: 14 }}>{a.action}</Text>
                 <Text style={{ fontSize: 14 }}>{a.details}</Text>
-                <Text v="small">{pick('en', ROLE_TEXT[a.actorRole])}, {new Date(a.timestamp).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })}</Text>
+                <Text v="small">{a.actorName ?? pick('en', ROLE_TEXT[a.actorRole])}, {new Date(a.timestamp).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })}</Text>
               </View>
             ))}
           </Card>
@@ -91,6 +99,9 @@ export function SettingsScreen({ links, onGo }: Props) {
         <Button kind="secondary" icon="refresh" label={tr('Reset demo data', 'ഡെമോ വീണ്ടും തുടങ്ങുക')} onPress={() => setConfirmReset(true)} />
       </Section>
 
+      <Sheet visible={changing} onClose={() => setChanging(false)} title={tr('Change password', 'പാസ്‌വേഡ് മാറ്റുക')}>
+        <NewPassword tr={tr} accountId={session.accountId ?? ''} onDone={() => { setChanging(false); notify(tr('Password changed', 'പാസ്‌വേഡ് മാറ്റി')); }} />
+      </Sheet>
       <Sheet
         visible={confirmReset}
         onClose={() => setConfirmReset(false)}
@@ -102,7 +113,7 @@ export function SettingsScreen({ links, onGo }: Props) {
           </>
         }
       >
-        <Text>{tr('Every household, application and rule change you made on this device will be removed. The original demo families come back.', 'ഈ ഉപകരണത്തിൽ വരുത്തിയ എല്ലാ മാറ്റങ്ങളും നീക്കും. ആദ്യത്തെ ഡെമോ കുടുംബങ്ങൾ തിരികെ വരും.')}</Text>
+        <Text>{tr('Every household, application and rule change you made on this device will be removed. The original demo families come back. Accounts stay as they are.', 'ഈ ഉപകരണത്തിൽ വരുത്തിയ എല്ലാ മാറ്റങ്ങളും നീക്കും. ആദ്യത്തെ ഡെമോ കുടുംബങ്ങൾ തിരികെ വരും.')}</Text>
       </Sheet>
     </Screen>
   );

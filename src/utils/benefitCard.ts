@@ -1,7 +1,9 @@
 import { Linking, Platform, Share } from 'react-native';
+import { native } from '../platform/native';
 import { CareEvent, EligibilityResult, Household, Language, Member } from '../types/models';
 import { docLabel } from '../engine/documents';
 import { formatDate } from './dates';
+import { cardCode, qrSvg } from './qr';
 
 export interface CardData {
   household: Household;
@@ -37,7 +39,8 @@ export function cardHtml(data: CardData, lang: Language): string {
 @page{size:A5;margin:12mm}body{font:12pt/1.45 "Nirmala UI","Noto Sans Malayalam",system-ui,sans-serif;color:#15211F;margin:0}
 h1{font-size:17pt;margin:0}h2{font-size:12pt;margin:14pt 0 4pt;border-bottom:1pt solid #999;padding-bottom:2pt}
 p{margin:2pt 0}ol,ul{margin:0;padding-left:16pt}li{margin:5pt 0}small{display:block;color:#444;font-size:10pt}
-</style></head><body><h1>${e(member.name)}</h1><p>${e(household.headName)}, ${e(household.ward)}, ${e(household.panchayat)}</p>
+header{display:flex;justify-content:space-between;align-items:flex-start;gap:8mm}header small{font-family:monospace;font-size:8pt;text-align:center}
+</style></head><body><header><div><h1>${e(member.name)}</h1><p>${e(household.headName)}, ${e(household.ward)}, ${e(household.panchayat)}</p></div><div>${qrSvg(cardCode(household.id))}<small>${e(household.id)}</small></div></header>
 <h2>${ml ? 'അപേക്ഷിക്കാവുന്ന പദ്ധതികൾ' : 'Schemes you can apply for'}</h2><ol>${schemes
     .map((r) => {
       const missing = r.docsRequired.filter((d) => !r.docsHeld.includes(d)).map((d) => docLabel(d, lang));
@@ -51,11 +54,14 @@ p{margin:2pt 0}ol,ul{margin:0;padding-left:16pt}li{margin:5pt 0}small{display:bl
 <p><small>${ml ? 'അന്തിമ തീരുമാനം പഞ്ചായത്തിന്റേതാണ്.' : 'The panchayat makes the final decision.'} ${formatDate(today, lang)}</small></p></body></html>`;
 }
 
-export const canPrint = Platform.OS === 'web';
+export const canPrint = Platform.OS === 'web' || !!native.print();
 
-/** Prints through a hidden frame, so the app itself stays on screen. */
-export function printCard(data: CardData, lang: Language): void {
-  if (Platform.OS !== 'web') return;
+/** Phones print or make a PDF through the system. Browsers print a hidden frame, so the app stays on screen. */
+export async function printCard(data: CardData, lang: Language): Promise<void> {
+  if (Platform.OS !== 'web') {
+    await native.print()?.printAsync({ html: cardHtml(data, lang) });
+    return;
+  }
   const frame = document.createElement('iframe');
   frame.style.cssText = 'position:fixed;width:0;height:0;border:0';
   frame.srcdoc = cardHtml(data, lang);
@@ -67,7 +73,14 @@ export function printCard(data: CardData, lang: Language): void {
   document.body.appendChild(frame);
 }
 
+/** Shares a PDF where the phone can make one, otherwise plain text. */
 export async function shareCard(data: CardData, lang: Language): Promise<void> {
+  const print = native.print();
+  const sharing = native.sharing();
+  if (print && sharing) {
+    const { uri } = await print.printToFileAsync({ html: cardHtml(data, lang) });
+    return sharing.shareAsync(uri, { UTI: '.pdf', mimeType: 'application/pdf' });
+  }
   await Share.share({ message: cardText(data, lang) });
 }
 
