@@ -18,6 +18,7 @@
     "src/utils/dates.ts",
     "src/types/**/*",
     "src/auth/accounts.ts",
+    "src/auth/demo.ts",
     "src/auth/pbkdf2.ts",
     "src/utils/qr.ts",
     "src/storage/chunks.ts"

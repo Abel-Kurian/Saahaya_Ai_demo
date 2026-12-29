@@ -49,6 +49,8 @@ What you see after signing in depends on your account type. Nobody chooses their
 - An ASHA worker adds sign-ins for families in her ward.
 - New accounts get a temporary password, shown once, that must be changed at first sign-in.
 
+**Demo accounts.** In a development run, an empty device offers **Use demo accounts**: `admin`, `sunitha`, `biju` and `rajan`, password `demo1234`. The password is public, so this is for invented data only. It is never offered in a released app or on a device that already has accounts.
+
 **How passwords are kept.** The app stores a random salt and a PBKDF2-HMAC-SHA256 hash, never the password. Browsers use 600,000 rounds. Phones use 30,000, because they have no fast built-in version, and keep the hashes in the phone's encrypted keystore instead of ordinary storage.
 
 **Other protection.** Five wrong tries lock the name for 30 seconds, doubling up to 15 minutes. The app signs out after 15 minutes without use, and whenever it is closed or reloaded.

@@ -34,6 +34,8 @@ interface StoredAccount extends Account {
 
 interface AccountBook {
   accounts: StoredAccount[];
+  /** Set up with the public demo password, so the sign-in screen may show it. */
+  demo?: boolean;
   /** Failed tries by username, including names that do not exist, so the two look the same. */
   failures: Record<string, { count: number; lockedUntil: number }>;
 }
@@ -136,6 +138,10 @@ export class AccountService {
     return (await this.load()).accounts.length === 0;
   }
 
+  async isDemo(): Promise<boolean> {
+    return (await this.load()).demo === true;
+  }
+
   async list(actor: Account): Promise<Account[]> {
     return (await this.load()).accounts.filter((a) => canManage(actor, a)).map((a) => this.publicView(a));
   }
@@ -164,7 +170,7 @@ export class AccountService {
   }
 
   /** The first account on a device is the panchayat admin. Works only while there are no accounts. */
-  setUp(admin: Omit<NewAccount, 'role'>, extras: Omit<NewAccount, 'password'>[] = []): Promise<AuthResult<{ account: Account }>> {
+  setUp(admin: Omit<NewAccount, 'role'>, extras: Omit<NewAccount, 'password'>[] = [], demo = false): Promise<AuthResult<{ account: Account }>> {
     return this.exclusive(async () => {
       const book = await this.load();
       if (book.accounts.length > 0) return { ok: false, error: 'not_allowed' };
@@ -174,6 +180,7 @@ export class AccountService {
         const added = await this.add(book, { ...extra, password: admin.password }, false);
         if (!added.ok) return added;
       }
+      if (demo) book.demo = true;
       await this.save(book);
       return result;
     });

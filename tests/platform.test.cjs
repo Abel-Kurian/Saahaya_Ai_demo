@@ -163,3 +163,22 @@ test('household card code: fixed size, no personal details, reads back', () => {
   assert.equal(householdFromCode('https://example.com'), null);
   assert.throws(() => qrMatrix('x'.repeat(43)));
 });
+
+test('demo accounts: one of each type, and never added over existing accounts', async () => {
+  const { DEMO_ADMIN, DEMO_USERS, DEMO_PASSWORD } = require(B + 'auth/demo.js');
+  const x = service();
+  assert.equal((await x.s.setUp(DEMO_ADMIN, DEMO_USERS, true)).ok, true);
+  assert.equal(await x.s.isDemo(), true);
+  assert.equal(x.state.raw.includes(DEMO_PASSWORD), false);
+  const roles = [];
+  for (const d of [DEMO_ADMIN, ...DEMO_USERS]) {
+    const r = await x.s.signIn(d.username, DEMO_PASSWORD);
+    assert.equal(r.ok, true);
+    assert.equal(r.account.mustChange, false);
+    roles.push(r.account.role);
+  }
+  assert.deepEqual(roles, ['ADMIN', 'ASHA', 'HI', 'CITIZEN']);
+  const real = await ready();
+  assert.equal((await real.s.setUp(DEMO_ADMIN, DEMO_USERS, true)).error, 'not_allowed');
+  assert.equal(await real.s.isDemo(), false);
+});

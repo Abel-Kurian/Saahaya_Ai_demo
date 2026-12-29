@@ -11,7 +11,9 @@ npm run web
 
 For a phone, use `npm run tunnel` and scan the code in Expo Go. Run `npm install` first if you have not since the last update.
 
-**First run only:** create the admin account with a name, username and password you will remember. Leave **Also add three demo accounts** ticked. They share the password you choose:
+**Quickest way in:** on a device with no accounts, press **Use demo accounts**. That adds `admin`, `sunitha`, `biju` and `rajan`, all with the password `demo1234`, and the sign-in screen then lets you tap one to go in. The button appears only while developing (`npm run web`, `npm run tunnel`), not in an exported or released app.
+
+**Or choose your own password:** create the admin account with a name, username and password you will remember. Leave **Also add three demo accounts** ticked. They share the password you choose:
 
 | Username | Account |
 | :--- | :--- |

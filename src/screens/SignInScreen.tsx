@@ -1,19 +1,13 @@
 import React, { useEffect, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
 import { Account, AuthError, MIN_PASSWORD } from '../auth/accounts';
+import { DEMO_ADMIN, DEMO_PASSWORD, DEMO_USERS } from '../auth/demo';
 import { authMessage } from '../auth/messages';
 import { accounts } from '../auth/service';
 import { PasswordInput } from '../components/PasswordInput';
 import { Banner, Button, Card, Check, Field, Icon, Input, Screen, Sheet, Text } from '../components/ui';
-import { DEMO_PROFILES } from '../data/seedData';
 import { Gate } from '../store/AppStore';
 import { COLORS, RADIUS, TOUCH } from '../theme';
-
-const DEMO_USERS = [
-  { username: 'sunitha', role: 'ASHA' as const, name: DEMO_PROFILES.asha.name, ward: DEMO_PROFILES.asha.ward },
-  { username: 'biju', role: 'HI' as const, name: DEMO_PROFILES.inspector.name },
-  { username: 'rajan', role: 'CITIZEN' as const, name: DEMO_PROFILES.citizen.name, householdId: DEMO_PROFILES.citizen.householdId },
-];
 
 type Step = 'loading' | 'unsupported' | 'setup' | 'signin' | 'change';
 
@@ -48,7 +42,7 @@ export function SignInScreen(gate: Gate) {
         {step === 'unsupported' && (
           <Banner tone="danger">{tr('This phone can’t store passwords safely yet, so sign-in is off. Stop the app, run “npm install” in the project folder, then start it again.', 'ഈ ഫോണിൽ പാസ്‌വേഡ് സുരക്ഷിതമായി സൂക്ഷിക്കാൻ ഇപ്പോൾ കഴിയില്ല. പ്രോജക്റ്റ് ഫോൾഡറിൽ “npm install” പ്രവർത്തിപ്പിച്ച് വീണ്ടും തുടങ്ങുക.')}</Banner>
         )}
-        {step === 'setup' && <SetUp tr={tr} onDone={onSignedIn} />}
+        {step === 'setup' && <SetUp tr={tr} onDone={onSignedIn} onDemo={refresh} />}
         {step === 'signin' && (
           <SignIn
             tr={tr}
@@ -69,7 +63,7 @@ export function SignInScreen(gate: Gate) {
 
 type Tr = (en: string, ml: string) => string;
 
-function SetUp({ tr, onDone }: { tr: Tr; onDone: (a: Account) => void }) {
+function SetUp({ tr, onDone, onDemo }: { tr: Tr; onDone: (a: Account) => void; onDemo: () => void }) {
   const [name, setName] = useState('');
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
@@ -88,7 +82,24 @@ function SetUp({ tr, onDone }: { tr: Tr; onDone: (a: Account) => void }) {
     else setError(result.error);
   };
 
+  const tryDemo = async () => {
+    if (busy) return;
+    setBusy(true);
+    const result = await accounts!.setUp(DEMO_ADMIN, DEMO_USERS, true);
+    setBusy(false);
+    if (result.ok) onDemo();
+    else setError(result.error);
+  };
+
   return (
+    <View>
+    {__DEV__ && (
+      <Card style={{ padding: 20, marginBottom: 16 }}>
+        <Text v="heading" style={{ fontSize: 18 }}>{tr('Just trying it out?', 'പരീക്ഷിച്ചു നോക്കുകയാണോ?')}</Text>
+        <Text style={{ marginTop: 4, marginBottom: 16 }}>{tr('Adds one account of each type with a simple password. Shown only while developing.', 'ഓരോ തരം അക്കൗണ്ടും ലളിതമായ പാസ്‌വേഡോടെ ചേർക്കും. ഡെവലപ്മെന്റ് സമയത്ത് മാത്രം.')}</Text>
+        <Button label={busy ? tr('Creating accounts', 'അക്കൗണ്ടുകൾ ഉണ്ടാക്കുന്നു') : tr('Use demo accounts', 'ഡെമോ അക്കൗണ്ടുകൾ ഉപയോഗിക്കുക')} disabled={busy} onPress={tryDemo} />
+      </Card>
+    )}
     <Card style={{ padding: 20 }}>
       <Text v="heading" style={{ fontSize: 18 }}>{tr('Set up this device', 'ഈ ഉപകരണം സജ്ജമാക്കുക')}</Text>
       <Text style={{ marginTop: 4, marginBottom: 16 }}>{tr('Create the panchayat admin account. The admin then gives sign-ins to ASHA workers and the Health Inspector.', 'പഞ്ചായത്ത് അഡ്മിൻ അക്കൗണ്ട് ഉണ്ടാക്കുക. ആശാ പ്രവർത്തകർക്കും ഹെൽത്ത് ഇൻസ്പെക്ടർക്കും അഡ്മിൻ അക്കൗണ്ട് നൽകും.')}</Text>
@@ -105,6 +116,7 @@ function SetUp({ tr, onDone }: { tr: Tr; onDone: (a: Account) => void }) {
       {demo && <Text v="small" style={{ marginBottom: 12, marginLeft: 32 }}>{tr('sunitha (ASHA worker), biju (Health Inspector) and rajan (citizen). They use the password you chose above. For demonstrations only.', 'sunitha (ആശ), biju (ഹെൽത്ത് ഇൻസ്പെക്ടർ), rajan (പൗരൻ). മുകളിലെ അതേ പാസ്‌വേഡ്. ഡെമോയ്ക്ക് മാത്രം.')}</Text>}
       <Button label={busy ? tr('Creating account', 'അക്കൗണ്ട് ഉണ്ടാക്കുന്നു') : tr('Create account', 'അക്കൗണ്ട് ഉണ്ടാക്കുക')} disabled={busy || !name.trim() || !username || !password || !again} onPress={submit} />
     </Card>
+    </View>
   );
 }
 
@@ -115,18 +127,24 @@ function SignIn({ tr, timedOut, onDone, onErase }: { tr: Tr; timedOut: boolean; 
   const [busy, setBusy] = useState(false);
   const [help, setHelp] = useState(false);
   const [confirm, setConfirm] = useState('');
+  const [demo, setDemo] = useState(false);
+  useEffect(() => {
+    if (__DEV__) accounts!.isDemo().then(setDemo, () => undefined);
+  }, []);
 
-  const submit = async () => {
-    if (busy || !username.trim() || !password) return;
+  const signIn = async (name: string, secret: string) => {
+    if (busy || !name.trim() || !secret) return;
     setBusy(true);
-    const result = await accounts!.signIn(username, password);
+    const result = await accounts!.signIn(name, secret);
     setBusy(false);
-    if (result.ok) return onDone(result.account, password);
+    if (result.ok) return onDone(result.account, secret);
     setPassword('');
     setMessage(authMessage(result.error, tr, result.waitSeconds));
   };
+  const submit = () => signIn(username, password);
 
   return (
+    <View>
     <Card style={{ padding: 20 }}>
       <Text v="heading" style={{ fontSize: 18, marginBottom: 16 }}>{tr('Sign in', 'സൈൻ ഇൻ')}</Text>
       {message ? <Banner tone="danger">{message}</Banner> : timedOut && <Banner>{tr('You were signed out after 15 minutes without use.', '15 മിനിറ്റ് ഉപയോഗിക്കാത്തതിനാൽ സൈൻ ഔട്ട് ചെയ്തു.')}</Banner>}
@@ -146,6 +164,18 @@ function SignIn({ tr, timedOut, onDone, onErase }: { tr: Tr; timedOut: boolean; 
         <Button kind="danger" label={tr('Erase this device', 'ഉപകരണം മായ്ക്കുക')} disabled={confirm.trim().toUpperCase() !== 'ERASE'} onPress={async () => { setHelp(false); await onErase(); }} />
       </Sheet>
     </Card>
+    {__DEV__ && demo && (
+      <Card style={{ padding: 20, marginTop: 16 }}>
+        <Text v="heading" style={{ fontSize: 18 }}>{tr('Demo accounts', 'ഡെമോ അക്കൗണ്ടുകൾ')}</Text>
+        <Text style={{ marginTop: 4, marginBottom: 12 }}>{tr(`Tap one to sign in. The password for all four is ${DEMO_PASSWORD}`, `സൈൻ ഇൻ ചെയ്യാൻ ഒന്നിൽ തൊടുക. നാലിനും പാസ്‌വേഡ് ${DEMO_PASSWORD}`)}</Text>
+        {[DEMO_ADMIN, ...DEMO_USERS].map((d) => (
+          <View key={d.username} style={{ marginTop: 8 }}>
+            <Button kind="secondary" disabled={busy} label={`${{ ADMIN: tr('Panchayat admin', 'പഞ്ചായത്ത് അഡ്മിൻ'), ASHA: tr('ASHA worker', 'ആശാ പ്രവർത്തക'), HI: tr('Health Inspector', 'ഹെൽത്ത് ഇൻസ്പെക്ടർ'), CITIZEN: tr('Citizen', 'പൗരൻ') }[d.role]}: ${d.username}`} onPress={() => signIn(d.username, DEMO_PASSWORD)} />
+          </View>
+        ))}
+      </Card>
+    )}
+    </View>
   );
 }
 
