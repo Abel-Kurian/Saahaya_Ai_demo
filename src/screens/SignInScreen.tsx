@@ -8,6 +8,7 @@ import { PasswordInput } from '../components/PasswordInput';
 import { Banner, Button, Card, Check, Field, Icon, Input, Screen, Sheet, Text } from '../components/ui';
 import { Gate } from '../store/AppStore';
 import { COLORS, RADIUS, TOUCH } from '../theme';
+import { WelcomeScreen } from './WelcomeScreen';
 
 type Step = 'loading' | 'unsupported' | 'setup' | 'signin' | 'signup' | 'change';
 
@@ -16,13 +17,17 @@ export function SignInScreen(gate: Gate) {
   const { lang, onLanguage, onSignedIn, timedOut } = gate;
   const tr = (en: string, ml: string) => (lang === 'ml' ? ml : en);
   const [step, setStep] = useState<Step>('loading');
+  /** The slides open by themselves on a new device, and from the sign-in page when asked for. */
+  const [welcome, setWelcome] = useState(false);
   const [pending, setPending] = useState<{ account: Account; password: string } | null>(null);
 
   const refresh = () => {
     if (!accounts) return setStep('unsupported');
-    accounts.isEmpty().then((empty) => setStep(empty ? 'setup' : 'signin'), () => setStep('unsupported'));
+    accounts.isEmpty().then((empty) => { setStep(empty ? 'setup' : 'signin'); setWelcome(empty); }, () => setStep('unsupported'));
   };
   useEffect(refresh, []);
+
+  if (welcome) return <WelcomeScreen lang={lang} onLanguage={onLanguage} onDone={() => setWelcome(false)} />;
 
   return (
     <Screen narrow>
@@ -56,6 +61,7 @@ export function SignInScreen(gate: Gate) {
             }}
           />
         )}
+        {step === 'signin' && <Button kind="quiet" icon="play-circle-outline" label={tr('See how it works', 'ആപ്പ് എങ്ങനെയെന്ന് കാണുക')} onPress={() => setWelcome(true)} />}
         {step === 'signup' && <SignUp tr={tr} findFamily={gate.findFamily} onBack={() => setStep('signin')} onDone={onSignedIn} />}
         {step === 'change' && pending && <ReplacePassword tr={tr} {...pending} onDone={onSignedIn} />}
       </View>

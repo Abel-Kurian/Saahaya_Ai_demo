@@ -24,6 +24,8 @@ For a phone, use `npm run tunnel` and scan the code in Expo Go. Run `npm install
 
 Before presenting, sign in as the admin, open **Settings** and choose **Load sample families**. This replaces the families on the device. Accounts stay. Demo dates are set from today, so something is always due. The app signs out after 15 minutes without use, or if the page is reloaded.
 
+**Opening:** on the sign-in page, **See how it works** plays three slides that explain the app. They also open by themselves on a new device.
+
 ## 1. The field officer's day
 
 Sign in as `sunitha`. **Today** lists households by urgency. Point out Omana Kuttan: a late visit, a refill, schemes and an open question, all in one visit.
