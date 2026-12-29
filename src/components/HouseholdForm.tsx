@@ -3,40 +3,43 @@ import { View } from 'react-native';
 import { FIELD_OPTIONS } from '../engine/fields';
 import { newId, saveHousehold, saveMember } from '../store/actions';
 import { useStore } from '../store/AppStore';
-import { AreaType, HouseType, IncomeBand, Language, Member, RationCardType } from '../types/models';
+import { AreaType, Household, HouseType, IncomeBand, Language, Member, RationCardType } from '../types/models';
 import { useLanguage } from '../utils/i18n';
 import { MemberFields, MemberDraft, draftFromMember, emptyMember, memberFromDraft, memberErrors } from './MemberFields';
 import { Banner, Button, Check, Chips, Field, Input, Option, Sheet, Text, YesNo } from './ui';
 
 const optionsFor = (list: { value: string; en: string; ml: string }[], lang: Language) => list.map((o) => ({ value: o.value, label: o[lang] }));
 
-/** Registers a household in three short steps: the home, consent, then the head of the family. */
-export function HouseholdForm({ onClose, onSaved }: { onClose: () => void; onSaved: (householdId: string) => void }) {
-  const { run, today, session } = useStore();
+/** Registers a household in three short steps: the home, consent, then the head of the family. Editing one uses the first two. */
+export function HouseholdForm({ household: old, onClose, onSaved }: { household?: Household; onClose: () => void; onSaved?: (householdId: string) => void }) {
+  const { data, run, today, session } = useStore();
   const { lang, tr } = useLanguage();
   const [step, setStep] = useState(0);
   const [showErrors, setShowErrors] = useState(false);
 
-  const [headName, setHeadName] = useState('');
-  const [areaType, setAreaType] = useState<AreaType>('rural');
-  const [ration, setRation] = useState<RationCardType>();
-  const [income, setIncome] = useState<IncomeBand>();
-  const [house, setHouse] = useState<HouseType>();
-  const [land, setLand] = useState('');
-  const [hasLpg, setHasLpg] = useState<boolean>();
-  const [secc, setSecc] = useState<boolean>();
-  const [phone, setPhone] = useState('');
-  const [phoneOwner, setPhoneOwner] = useState('');
-  const [language, setLanguage] = useState<Language>('ml');
-  const [sms, setSms] = useState(false);
-  const [consent, setConsent] = useState(false);
+  const [headName, setHeadName] = useState(old?.headName ?? '');
+  // Most families registered on a device live in the same panchayat.
+  const [panchayat, setPanchayat] = useState(old?.panchayat ?? data.households[0]?.panchayat ?? '');
+  const [areaType, setAreaType] = useState<AreaType>(old?.areaType ?? 'rural');
+  const [ration, setRation] = useState(old?.rationCardType);
+  const [income, setIncome] = useState(old?.incomeBand);
+  const [house, setHouse] = useState(old?.houseType);
+  const [land, setLand] = useState(old?.landCents?.toString() ?? '');
+  const [hasLpg, setHasLpg] = useState(old?.hasLpg);
+  const [secc, setSecc] = useState(old?.hasPmJaySecc);
+  const [phone, setPhone] = useState(old?.phone ?? '');
+  const [phoneOwner, setPhoneOwner] = useState(old && old.phoneOwner !== old.headName ? old.phoneOwner : '');
+  const [language, setLanguage] = useState<Language>(old?.preferredLanguage ?? 'ml');
+  const [sms, setSms] = useState(old?.smsConsent ?? false);
+  const [consent, setConsent] = useState(!!old);
   const [member, setMember] = useState<MemberDraft>(emptyMember());
 
+  const last = old ? 1 : 2;
   const need = tr('Please fill this in.', 'ഇത് പൂരിപ്പിക്കുക.');
   const landBad = land !== '' && !/^\d+(\.\d+)?$/.test(land);
   const phoneBad = phone !== '' && !/^[6-9]\d{9}$/.test(phone);
   const errors = [
-    !headName.trim() || !ration || !income || !house || landBad,
+    !headName.trim() || !panchayat.trim() || !ration || !income || !house || landBad,
     !consent || phoneBad || (sms && !phone),
     Object.keys(memberErrors({ ...member, name: headName }, today)).length > 0,
   ];
@@ -44,7 +47,15 @@ export function HouseholdForm({ onClose, onSaved }: { onClose: () => void; onSav
   const next = () => {
     if (errors[step]) return setShowErrors(true);
     setShowErrors(false);
-    if (step < 2) return setStep(step + 1);
+    if (step < last) return setStep(step + 1);
+    const details = {
+      headName: headName.trim(), panchayat: panchayat.trim(), areaType, rationCardType: ration!, incomeBand: income!, landCents: land === '' ? undefined : Number(land), houseType: house!,
+      hasLpg, hasPmJaySecc: secc, phone, phoneOwner: phoneOwner.trim() || headName.trim(), preferredLanguage: language, smsConsent: sms,
+    };
+    if (old) {
+      run((d, t) => saveHousehold(d, t, { ...old, ...details }), tr('Household details saved', 'കുടുംബ വിവരങ്ങൾ സേവ് ചെയ്തു'));
+      return onClose();
+    }
     const id = newId('hh');
     const first: Member = { ...memberFromDraft({ ...member, name: headName }, newId('mem'), id), relationToHead: 'Head' };
     run(
@@ -52,32 +63,31 @@ export function HouseholdForm({ onClose, onSaved }: { onClose: () => void; onSav
         saveHousehold(
           d, t,
           {
-            id, headName: headName.trim(), ward: session.ward ?? 'Ward 4', panchayat: 'Mulanthuruthy', areaType, rationCardType: ration!, incomeBand: income!,
-            landCents: land === '' ? undefined : Number(land), houseType: house!, hasLpg, hasPmJaySecc: secc, phone, phoneOwner: phoneOwner.trim() || headName.trim(),
-            preferredLanguage: language, smsConsent: sms, dataConsent: true, consentDate: t, updatedAt: '', syncStatus: 'synced',
+            ...details, id, ward: session.ward ?? '',
+            dataConsent: true, consentDate: t, updatedAt: '', syncStatus: 'synced',
           },
           first
         ),
       tr(`${headName.trim()} registered`, `${headName.trim()} ചേർത്തു`)
     );
     onClose();
-    onSaved(id);
+    onSaved?.(id);
   };
 
-  const titles = [tr('The home', 'വീട്'), tr('Consent and contact', 'സമ്മതവും ഫോണും'), tr('Head of the household', 'കുടുംബനാഥൻ / നാഥ')];
+  const titles = [tr('The home', 'വീട്'), old ? tr('Contact', 'ഫോൺ') : tr('Consent and contact', 'സമ്മതവും ഫോണും'), tr('Head of the household', 'കുടുംബനാഥൻ / നാഥ')];
   return (
     <Sheet
       visible
       onClose={onClose}
-      title={tr('Register household', 'കുടുംബം ചേർക്കുക')}
+      title={old ? tr('Edit household', 'കുടുംബ വിവരങ്ങൾ തിരുത്തുക') : tr('Register household', 'കുടുംബം ചേർക്കുക')}
       footer={
         <>
           {step > 0 && <Button grow kind="secondary" label={tr('Back', 'പിന്നോട്ട്')} onPress={() => setStep(step - 1)} />}
-          <Button grow label={step < 2 ? tr('Continue', 'തുടരുക') : tr('Save household', 'സേവ് ചെയ്യുക')} onPress={next} />
+          <Button grow label={step < last ? tr('Continue', 'തുടരുക') : tr('Save household', 'സേവ് ചെയ്യുക')} onPress={next} />
         </>
       }
     >
-      <Text v="small">{tr(`Step ${step + 1} of 3`, `ഘട്ടം ${step + 1} / 3`)}</Text>
+      <Text v="small">{tr(`Step ${step + 1} of ${last + 1}`, `ഘട്ടം ${step + 1} / ${last + 1}`)}</Text>
       <Text v="heading" style={{ marginBottom: 16 }}>{titles[step]}</Text>
       {showErrors && errors[step] && <Banner tone="danger">{tr('Some answers are missing or need fixing.', 'ചില വിവരങ്ങൾ വിട്ടുപോയി അല്ലെങ്കിൽ തിരുത്തണം.')}</Banner>}
 
@@ -85,6 +95,9 @@ export function HouseholdForm({ onClose, onSaved }: { onClose: () => void; onSav
         <View>
           <Field label={tr('Head of household', 'കുടുംബനാഥൻ / നാഥയുടെ പേര്')} error={showErrors && !headName.trim() ? need : undefined}>
             <Input label={tr('Head of household', 'പേര്')} value={headName} onChange={setHeadName} invalid={showErrors && !headName.trim()} />
+          </Field>
+          <Field label={tr('Panchayat', 'പഞ്ചായത്ത്')} error={showErrors && !panchayat.trim() ? need : undefined}>
+            <Input label={tr('Panchayat', 'പഞ്ചായത്ത്')} value={panchayat} onChange={setPanchayat} invalid={showErrors && !panchayat.trim()} />
           </Field>
           <Field label={tr('Ration card', 'റേഷൻ കാർഡ്')} error={showErrors && !ration ? need : undefined}>
             <Chips options={optionsFor(FIELD_OPTIONS.rationCardType, lang) as Option<RationCardType>[]} value={ration} onChange={setRation} />
@@ -112,8 +125,8 @@ export function HouseholdForm({ onClose, onSaved }: { onClose: () => void; onSav
 
       {step === 1 && (
         <View>
-          <Banner>{tr('Read this to the family: “We record only what the scheme rules need. We keep the last four digits of Aadhaar, never the full number. You can withdraw at any time.”', 'കുടുംബത്തോട് വായിക്കുക: “പദ്ധതികൾക്ക് ആവശ്യമായ വിവരങ്ങൾ മാത്രം രേഖപ്പെടുത്തുന്നു. ആധാറിന്റെ അവസാന നാല് അക്കം മാത്രം സൂക്ഷിക്കുന്നു. എപ്പോൾ വേണമെങ്കിലും പിൻവലിക്കാം.”')}</Banner>
-          <Check checked={consent} onChange={setConsent} label={tr('The family agrees to their details being recorded', 'വിവരങ്ങൾ രേഖപ്പെടുത്താൻ കുടുംബം സമ്മതിക്കുന്നു')} />
+          {!old && <Banner>{tr('Read this to the family: “We record only what the scheme rules need. We keep the last four digits of Aadhaar, never the full number. You can withdraw at any time.”', 'കുടുംബത്തോട് വായിക്കുക: “പദ്ധതികൾക്ക് ആവശ്യമായ വിവരങ്ങൾ മാത്രം രേഖപ്പെടുത്തുന്നു. ആധാറിന്റെ അവസാന നാല് അക്കം മാത്രം സൂക്ഷിക്കുന്നു. എപ്പോൾ വേണമെങ്കിലും പിൻവലിക്കാം.”')}</Banner>}
+          {!old && <Check checked={consent} onChange={setConsent} label={tr('The family agrees to their details being recorded', 'വിവരങ്ങൾ രേഖപ്പെടുത്താൻ കുടുംബം സമ്മതിക്കുന്നു')} />}
           {showErrors && !consent && <Text v="small" color="#AE2A20">{tr('Without consent the household cannot be registered.', 'സമ്മതമില്ലാതെ ചേർക്കാനാവില്ല.')}</Text>}
           <Check checked={sms} onChange={setSms} label={tr('They agree to get SMS reminders', 'SMS ഓർമ്മപ്പെടുത്തലുകൾക്ക് സമ്മതം')} />
           <Text v="small" style={{ marginBottom: 16 }}>{tr('Without SMS, reminders come as a printed card.', 'SMS ഇല്ലെങ്കിൽ അച്ചടിച്ച കാർഡ് നൽകും.')}</Text>

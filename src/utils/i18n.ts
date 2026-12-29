@@ -40,7 +40,7 @@ export const CARE_TEXT: Record<CareStatus, Pair> = {
 };
 
 export const ROLE_TEXT: Record<UserRole, Pair> = {
-  ASHA: ['ASHA worker', 'ആശാ പ്രവർത്തക'],
+  ASHA: ['Field officer', 'ഫീൽഡ് ഓഫീസർ'],
   HI: ['Health Inspector', 'ഹെൽത്ത് ഇൻസ്പെക്ടർ'],
   ADMIN: ['Panchayat admin', 'പഞ്ചായത്ത് അഡ്മിൻ'],
   CITIZEN: ['Citizen', 'പൗരൻ'],

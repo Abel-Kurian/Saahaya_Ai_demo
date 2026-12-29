@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { View } from 'react-native';
-import { Badge, Banner, Button, Card, Chips, Empty, Field, Input, PageHeader, Row, Screen, Sheet, Tabs, Text } from '../components/ui';
+import { Badge, Banner, Button, Card, Chips, Empty, Field, Input, PageHeader, Row, Screen, SearchChips, Sheet, Tabs, Text } from '../components/ui';
 import { addGrievance, updateGrievance } from '../store/actions';
 import { useStore } from '../store/AppStore';
 import { Grievance, GrievanceCategory } from '../types/models';
@@ -81,7 +81,7 @@ function NewGrievance({ householdId: own, onClose }: { householdId?: string; onC
     >
       {!own && (
         <Field label={tr('Household', 'കുടുംബം')}>
-          <Chips options={data.households.map((h) => ({ value: h.id, label: h.headName }))} value={householdId} onChange={(id) => { setHouseholdId(id); setApplicationId(undefined); }} />
+          <SearchChips label={tr('Find a family', 'കുടുംബം തിരയുക')} options={data.households.map((h) => ({ value: h.id, label: h.headName }))} value={householdId} onChange={(id) => { setHouseholdId(id); setApplicationId(undefined); }} />
         </Field>
       )}
       <Field label={tr('What went wrong?', 'എന്താണ് പ്രശ്നം?')}>
@@ -101,7 +101,7 @@ function Resolve({ grievance: g, onClose }: { grievance: Grievance; onClose: () 
   const { run } = useStore();
   const { tr } = useLanguage();
   const assigning = g.status === 'Open';
-  const staff = [tr('Panchayat clerk', 'പഞ്ചായത്ത് ക്ലർക്ക്'), tr('Village extension officer', 'വില്ലേജ് എക്സ്റ്റൻഷൻ ഓഫീസർ'), tr('ASHA worker', 'ആശാ പ്രവർത്തക')];
+  const staff = [tr('Panchayat clerk', 'പഞ്ചായത്ത് ക്ലർക്ക്'), tr('Village extension officer', 'വില്ലേജ് എക്സ്റ്റൻഷൻ ഓഫീസർ'), tr('Field officer', 'ഫീൽഡ് ഓഫീസർ')];
   const [value, setValue] = useState('');
   return (
     <Sheet

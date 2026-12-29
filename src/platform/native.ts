@@ -38,6 +38,7 @@ interface CameraModule {
   useCameraPermissions(): readonly [{ granted: boolean } | null, () => Promise<unknown>, ...unknown[]];
 }
 interface SafeAreaModule {
+  useSafeAreaInsets: () => { bottom: number };
   SafeAreaProvider: React.ComponentType<{ children?: React.ReactNode }>;
   SafeAreaView: React.ComponentType<{ style?: object; children?: React.ReactNode }>;
 }

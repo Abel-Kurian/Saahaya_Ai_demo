@@ -50,7 +50,7 @@ header{display:flex;justify-content:space-between;align-items:flex-start;gap:8mm
     due.length
       ? `<h2>${ml ? 'ഓർക്കേണ്ട തീയതികൾ' : 'Dates to remember'}</h2><ul>${due.map(({ event, name }) => `<li>${e(name)}: ${e(ml ? event.titleMl : event.title)}, ${formatDate(event.dueDate, lang)}</li>`).join('')}</ul>`
       : ''
-  }<h2>${ml ? 'സഹായം' : 'Help'}</h2><p>${ml ? 'ആശാ പ്രവർത്തകയെ ബന്ധപ്പെടുക. അടിയന്തര സാഹചര്യത്തിൽ 108 വിളിക്കുക.' : 'Ask your ASHA worker. In an emergency, call 108.'}</p>
+  }<h2>${ml ? 'സഹായം' : 'Help'}</h2><p>${ml ? 'ഫീൽഡ് ഓഫീസറെ ബന്ധപ്പെടുക. അടിയന്തര സാഹചര്യത്തിൽ 108 വിളിക്കുക.' : 'Ask your field officer. In an emergency, call 108.'}</p>
 <p><small>${ml ? 'അന്തിമ തീരുമാനം പഞ്ചായത്തിന്റേതാണ്.' : 'The panchayat makes the final decision.'} ${formatDate(today, lang)}</small></p></body></html>`;
 }
 

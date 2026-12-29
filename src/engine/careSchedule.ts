@@ -248,15 +248,15 @@ function reminderFor(
       channel: household.smsConsent && household.phone ? 'SMS' : 'Printed card',
       recipient: household.smsConsent && household.phone ? `${household.phoneOwner}, ${household.phone}` : household.headName,
       message: ml
-        ? `സഹായ: ${member.name} – ${event.titleMl}, ${formatDate(event.dueDate, 'ml')}. സംശയങ്ങൾക്ക് ആശാ പ്രവർത്തകയെ ബന്ധപ്പെടുക.`
-        : `Sahaaya: ${event.title} for ${member.name} is due on ${formatDate(event.dueDate)}. Ask your ASHA worker if you have questions.`,
+        ? `സഹായ: ${member.name} – ${event.titleMl}, ${formatDate(event.dueDate, 'ml')}. സംശയങ്ങൾക്ക് ഫീൽഡ് ഓഫീസറെ ബന്ധപ്പെടുക.`
+        : `Sahaaya: ${event.title} for ${member.name} is due on ${formatDate(event.dueDate)}. Ask your field officer if you have questions.`,
     };
   }
   if (level === 2) {
     return {
       ...base,
       channel: 'App alert',
-      recipient: `ASHA worker, ${household.ward}`,
+      recipient: `Field officer, ${household.ward}`,
       message: `${event.title} for ${member.name} is ${ESCALATION.ashaAfterDays} days late. Please visit.`,
     };
   }

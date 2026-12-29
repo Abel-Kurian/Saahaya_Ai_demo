@@ -16,8 +16,8 @@ type Tab = 'due' | 'children' | 'mothers' | 'chronic' | 'messages';
 /** Which doses are given now or in the near future, or late. */
 const byUrgency = (a: CareEvent, b: CareEvent) => b.level - a.level || b.daysOverdue - a.daysOverdue || (a.dueDate < b.dueDate ? -1 : 1);
 
-export function CareScreen({ onOpenHousehold }: { onOpenHousehold?: (householdId: string, memberId?: string) => void }) {
-  const { data, today, session, allowed, advanceDay } = useStore();
+export function CareScreen({ memberId, onOpenHousehold }: { memberId?: string; onOpenHousehold?: (householdId: string, memberId?: string) => void }) {
+  const { data, today, session } = useStore();
   const { lang, tr } = useLanguage();
   const [tab, setTab] = useState<Tab>('due');
   const open = useMemo(() => allCareEvents(data, today).filter(isOpen).sort(byUrgency), [data, today]);
@@ -26,7 +26,9 @@ export function CareScreen({ onOpenHousehold }: { onOpenHousehold?: (householdId
   // The inspector's list starts with what has reached them.
   const forInspector = session.role === 'HI';
   const [onlyEscalated, setOnlyEscalated] = useState(forInspector);
-  const list = onlyEscalated ? open.filter((e) => e.level === 3) : open;
+  const [only, setOnly] = useState(memberId);
+  const person = data.members.find((m) => m.id === only);
+  const list = person ? open.filter((e) => e.memberId === person.id) : onlyEscalated ? open.filter((e) => e.level === 3) : open;
 
   const { shown, more } = useShowMore(list);
 
@@ -34,15 +36,7 @@ export function CareScreen({ onOpenHousehold }: { onOpenHousehold?: (householdId
     <Screen>
       <PageHeader
         title={forInspector ? tr('Late care', 'വൈകിയ പരിചരണം') : tr('Health care', 'ആരോഗ്യ പരിചരണം')}
-        subtitle={tr('Reminder a week before, ASHA worker after 3 days, Health Inspector after 7', 'ഒരാഴ്ച മുമ്പ് ഓർമ്മപ്പെടുത്തൽ, 3 ദിവസം വൈകിയാൽ ആശ, 7 ദിവസം വൈകിയാൽ ഹെൽത്ത് ഇൻസ്പെക്ടർ')}
-        action={
-          allowed('care.update') ? (
-            <View style={styles.clock}>
-              <Text v="small">{tr('Demo date', 'ഡെമോ തീയതി')}: {formatDate(today, lang)}</Text>
-              <Button small kind="secondary" label={tr('Next day', 'അടുത്ത ദിവസം')} onPress={() => advanceDay(1)} />
-            </View>
-          ) : undefined
-        }
+        subtitle={tr('Reminder a week before, field officer after 3 days, Health Inspector after 7', 'ഒരാഴ്ച മുമ്പ് ഓർമ്മപ്പെടുത്തൽ, 3 ദിവസം വൈകിയാൽ ഫീൽഡ് ഓഫീസർ, 7 ദിവസം വൈകിയാൽ ഹെൽത്ത് ഇൻസ്പെക്ടർ')}
       />
       <Tabs<Tab>
         value={tab}
@@ -58,6 +52,12 @@ export function CareScreen({ onOpenHousehold }: { onOpenHousehold?: (householdId
 
       {tab === 'due' && (
         <>
+          {person && (
+            <Row style={{ marginBottom: 14 }}>
+              <Text v="strong" style={{ flex: 1 }}>{tr(`Only ${person.name}`, `${person.name} മാത്രം`)}</Text>
+              <Button small kind="secondary" label={tr('Show everyone', 'എല്ലാവരെയും കാണിക്കുക')} onPress={() => setOnly(undefined)} />
+            </Row>
+          )}
           {forInspector && (
             <View style={{ marginBottom: 14 }}>
               <Chips
@@ -100,6 +100,7 @@ function EventRow({ event, first, onOpen }: { event: CareEvent; first: boolean; 
   const { lang, tr } = useLanguage();
   const { member, household } = useMemberInfo(event.memberId);
   const [reading, setReading] = useState(false);
+  const [giving, setGiving] = useState(false);
   const late = event.daysOverdue;
   const title = lang === 'ml' ? event.titleMl : event.title;
   const done = {
@@ -119,10 +120,33 @@ function EventRow({ event, first, onOpen }: { event: CareEvent; first: boolean; 
       </Pressable>
       <Badge tone={STATUS_TONE[event.status]} label={late > 0 ? tr(`${late} ${late === 1 ? 'day' : 'days'} late`, `${late} ദിവസം വൈകി`) : pick(lang, CARE_TEXT[event.status])} />
       {allowed('care.update') && (
-        <Button small kind="secondary" label={done} onPress={() => (event.kind === 'visit' ? setReading(true) : run((d, t) => completeCare(d, t, event), tr(`${event.title} recorded for ${member?.name}`, `${member?.name} – ${event.titleMl} രേഖപ്പെടുത്തി`)))} />
+        <Button small kind="secondary" label={done} onPress={() => (event.kind === 'visit' ? setReading(true) : event.kind === 'vaccine' ? setGiving(true) : run((d, t) => completeCare(d, t, event), tr(`${event.title} recorded for ${member?.name}`, `${member?.name} – ${event.titleMl} രേഖപ്പെടുത്തി`)))} />
       )}
       {reading && member && <ReadingSheet member={member} onClose={() => setReading(false)} />}
+      {giving && member && <GivenSheet event={event} member={member} onClose={() => setGiving(false)} />}
     </View>
+  );
+}
+
+/** Asks which day a vaccine was given, because later doses are worked out from it. */
+function GivenSheet({ event, member, onClose }: { event: CareEvent; member: Member; onClose: () => void }) {
+  const { run, today } = useStore();
+  const { lang, tr } = useLanguage();
+  const [date, setDate] = useState(today.split('-').reverse().join('/'));
+  const iso = readDate(date);
+  const ok = !!iso && iso <= today && iso >= member.dob;
+  const title = lang === 'ml' ? event.titleMl : event.title;
+  return (
+    <Sheet
+      visible
+      onClose={onClose}
+      title={`${title}, ${member.name}`}
+      footer={<Button grow disabled={!ok} label={tr('Save', 'സേവ് ചെയ്യുക')} onPress={() => { run((d, t) => completeCare(d, t, event, iso), tr(`${event.title} recorded for ${member.name}`, `${member.name} – ${event.titleMl} രേഖപ്പെടുത്തി`)); onClose(); }} />}
+    >
+      <Field label={tr('Date given', 'നൽകിയ തീയതി')} hint={tr('Change this if it was given on an earlier day.', 'മുമ്പൊരു ദിവസമാണ് നൽകിയതെങ്കിൽ മാറ്റുക.')} error={!ok ? tr('Enter a date from birth up to today, as DD/MM/YYYY.', 'ജനനം മുതൽ ഇന്നുവരെയുള്ള തീയതി നൽകുക (DD/MM/YYYY).') : undefined}>
+        <Input label={tr('Date given', 'നൽകിയ തീയതി')} placeholder="DD/MM/YYYY" value={date} onChange={setDate} invalid={!ok} />
+      </Field>
+    </Sheet>
   );
 }
 
@@ -130,6 +154,7 @@ function ChildCard({ child }: { child: Member }) {
   const { today, allowed, run } = useStore();
   const { lang, tr } = useLanguage();
   const [open, setOpen] = useState(false);
+  const [giving, setGiving] = useState<CareEvent | null>(null);
   const events = vaccineEvents(child, today);
   const months = ageInMonths(child.dob, today);
   const given = events.filter((e) => e.status === 'Given').length;
@@ -163,13 +188,14 @@ function ChildCard({ child }: { child: Member }) {
                     <Text style={{ flex: 1, fontSize: 14 }}>{e.title}</Text>
                     <Text v="small">{e.status === 'Given' ? formatDate(e.doneOn, lang) : e.waitingFor ? tr(`after ${e.waitingFor}`, `${e.waitingFor}-ന് ശേഷം`) : e.status === 'Closed' ? '' : formatDate(e.dueDate, lang)}</Text>
                     <Badge tone={STATUS_TONE[e.status]} label={pick(lang, CARE_TEXT[e.status])} />
-                    {allowed('care.update') && isOpen(e) && <Button small kind="quiet" label={tr('Given', 'നൽകി')} onPress={() => run((d, t) => completeCare(d, t, e), tr(`${e.title} recorded`, `${e.title} രേഖപ്പെടുത്തി`))} />}
+                    {allowed('care.update') && isOpen(e) && <Button small kind="quiet" label={tr('Given', 'നൽകി')} onPress={() => setGiving(e)} />}
                     {allowed('care.update') && e.status === 'Given' && e.doneOn === today && <Button small kind="quiet" label={tr('Undo', 'മാറ്റുക')} onPress={() => run((d, t) => undoCare(d, t, e), tr('Entry removed', 'നീക്കി'))} />}
                   </Row>
                 ))}
             </View>
           );
         })}
+      {giving && <GivenSheet event={giving} member={child} onClose={() => setGiving(null)} />}
     </Card>
   );
 }
@@ -310,7 +336,7 @@ function Messages() {
           <View key={r.id} style={[{ padding: 14 }, i > 0 && styles.line]}>
             <Row wrap>
               <Text v="small" style={{ flexGrow: 1 }}>{formatDate(r.sentOn, lang)}, {r.channel}, {r.recipient}</Text>
-              <Badge tone={r.status === 'Closed' ? 'success' : r.level === 3 ? 'danger' : r.level === 2 ? 'warning' : 'info'} label={r.status === 'Closed' ? tr('Done', 'പൂർത്തിയായി') : r.level === 1 ? tr('Family', 'കുടുംബം') : r.level === 2 ? tr('ASHA worker', 'ആശ') : tr('Health Inspector', 'ഹെൽത്ത് ഇൻസ്പെക്ടർ')} />
+              <Badge tone={r.status === 'Closed' ? 'success' : r.level === 3 ? 'danger' : r.level === 2 ? 'warning' : 'info'} label={r.status === 'Closed' ? tr('Done', 'പൂർത്തിയായി') : r.level === 1 ? tr('Family', 'കുടുംബം') : r.level === 2 ? tr('Field officer', 'ഫീൽഡ് ഓഫീസർ') : tr('Health Inspector', 'ഹെൽത്ത് ഇൻസ്പെക്ടർ')} />
             </Row>
             <Text style={{ fontSize: 14, lineHeight: 20, marginTop: 2 }}>{r.message}</Text>
           </View>
@@ -322,7 +348,6 @@ function Messages() {
 }
 
 const styles = StyleSheet.create({
-  clock: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   line: { borderTopWidth: 1, borderTopColor: COLORS.line },
   event: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 10, paddingHorizontal: 16, paddingVertical: 12 },
   cardHead: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 16 },

@@ -20,6 +20,8 @@ export interface Account {
   username: string;
   name: string;
   role: UserRole;
+  /** What the admin calls this person’s post. Shown only; the role decides access. */
+  jobTitle?: string;
   ward?: string;
   householdId?: string;
   /** True for a password someone else chose. It must be replaced at first sign-in. */
@@ -49,7 +51,7 @@ export interface AuthDeps {
   now: () => number;
 }
 
-export type AuthError = 'wrong' | 'locked' | 'disabled' | 'username_taken' | 'username_invalid' | 'password_short' | 'password_common' | 'password_same' | 'name_missing' | 'not_allowed' | 'last_admin';
+export type AuthError = 'wrong' | 'locked' | 'disabled' | 'username_taken' | 'username_invalid' | 'password_short' | 'password_common' | 'password_same' | 'name_missing' | 'not_allowed' | 'last_admin' | 'no_match';
 export type AuthResult<T> = ({ ok: true } & T) | { ok: false; error: AuthError; waitSeconds?: number };
 
 export const MIN_PASSWORD = 8;
@@ -59,6 +61,9 @@ const FIRST_WAIT_MS = 30_000;
 const LONGEST_WAIT_MS = 15 * 60_000;
 
 const COMMON = ['password', 'passw0rd', 'qwerty', '12345678', '123456789', '1234567890', '11111111', 'iloveyou', 'admin123', 'welcome1', 'kerala123', 'sahaaya', 'abcd1234', 'asha1234'];
+
+/** Wrong family details are counted under this. No username can start with a plus sign. */
+const SIGN_UP = '+signup';
 
 export const cleanUsername = (s: string) => s.trim().toLowerCase();
 
@@ -93,6 +98,7 @@ export interface NewAccount {
   name: string;
   role: UserRole;
   password: string;
+  jobTitle?: string;
   ward?: string;
   householdId?: string;
 }
@@ -158,6 +164,7 @@ export class AccountService {
       username,
       name: input.name.trim(),
       role: input.role,
+      jobTitle: input.jobTitle?.trim() || undefined,
       ward: input.role === 'ASHA' ? input.ward : undefined,
       householdId: input.role === 'CITIZEN' ? input.householdId : undefined,
       mustChange,
@@ -196,6 +203,37 @@ export class AccountService {
     });
   }
 
+  /** Counts a wrong try, and locks for longer each time once the free tries are used up. */
+  private async failed(book: AccountBook, key: string, error: AuthError): Promise<{ ok: false; error: AuthError; waitSeconds?: number }> {
+    const now = this.deps.now();
+    const count = (book.failures[key]?.count ?? 0) + 1;
+    const wait = count >= FREE_TRIES ? Math.min(LONGEST_WAIT_MS, FIRST_WAIT_MS * 2 ** (count - FREE_TRIES)) : 0;
+    // Old entries are dropped so made-up names cannot fill the storage.
+    const recent = Object.entries(book.failures).filter(([, f]) => f.lockedUntil > now - 86_400_000).slice(-50);
+    book.failures = { ...Object.fromEntries(recent), [key]: { count, lockedUntil: now + wait } };
+    await this.save(book);
+    return wait ? { ok: false, error: 'locked', waitSeconds: wait / 1000 } : { ok: false, error };
+  }
+
+  /** A citizen makes their own account. `householdId` is the family whose code and phone number they gave, if both matched. */
+  signUp(input: { name: string; username: string; password: string }, householdId: string | undefined): Promise<AuthResult<{ account: Account }>> {
+    return this.exclusive(async () => {
+      const book = await this.load();
+      const past = book.failures[SIGN_UP];
+      const now = this.deps.now();
+      if (past && past.lockedUntil > now) return { ok: false, error: 'locked', waitSeconds: Math.ceil((past.lockedUntil - now) / 1000) };
+      if (!householdId) return this.failed(book, SIGN_UP, 'no_match');
+      // A family whose sign-in was switched off cannot get back in by making another.
+      if (book.accounts.some((a) => a.householdId === householdId && a.disabled)) return { ok: false, error: 'disabled' };
+      const { name, username, password } = input;
+      const result = await this.add(book, { name, username, password, role: 'CITIZEN', householdId }, false);
+      if (!result.ok) return result;
+      delete book.failures[SIGN_UP];
+      await this.save(book);
+      return result;
+    });
+  }
+
   signIn(usernameRaw: string, password: string): Promise<AuthResult<{ account: Account }>> {
     return this.exclusive(async () => {
       const book = await this.load();
@@ -210,13 +248,7 @@ export class AccountService {
       const right = await this.matches(password, credential);
 
       if (!found || !right) {
-        const count = (past?.count ?? 0) + 1;
-        const wait = count >= FREE_TRIES ? Math.min(LONGEST_WAIT_MS, FIRST_WAIT_MS * 2 ** (count - FREE_TRIES)) : 0;
-        // Old entries are dropped so made-up names cannot fill the storage.
-        const recent = Object.entries(book.failures).filter(([, f]) => f.lockedUntil > now - 86_400_000).slice(-50);
-        book.failures = { ...Object.fromEntries(recent), [username]: { count, lockedUntil: now + wait } };
-        await this.save(book);
-        return wait ? { ok: false, error: 'locked', waitSeconds: wait / 1000 } : { ok: false, error: 'wrong' };
+        return this.failed(book, username, 'wrong');
       }
       // Said only to someone who knows the password.
       if (found.disabled) return { ok: false, error: 'disabled' };

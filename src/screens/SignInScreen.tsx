@@ -9,7 +9,7 @@ import { Banner, Button, Card, Check, Field, Icon, Input, Screen, Sheet, Text } 
 import { Gate } from '../store/AppStore';
 import { COLORS, RADIUS, TOUCH } from '../theme';
 
-type Step = 'loading' | 'unsupported' | 'setup' | 'signin' | 'change';
+type Step = 'loading' | 'unsupported' | 'setup' | 'signin' | 'signup' | 'change';
 
 /** Everything before the app itself: first-time setup, sign-in, and replacing a temporary password. */
 export function SignInScreen(gate: Gate) {
@@ -47,6 +47,7 @@ export function SignInScreen(gate: Gate) {
           <SignIn
             tr={tr}
             timedOut={timedOut}
+            onSignUp={() => setStep('signup')}
             onErase={async () => { await gate.eraseDevice(); refresh(); }}
             onDone={(account, password) => {
               if (!account.mustChange) return onSignedIn(account);
@@ -55,6 +56,7 @@ export function SignInScreen(gate: Gate) {
             }}
           />
         )}
+        {step === 'signup' && <SignUp tr={tr} findFamily={gate.findFamily} onBack={() => setStep('signin')} onDone={onSignedIn} />}
         {step === 'change' && pending && <ReplacePassword tr={tr} {...pending} onDone={onSignedIn} />}
       </View>
     </Screen>
@@ -68,7 +70,7 @@ function SetUp({ tr, onDone, onSamples, onDemo }: { tr: Tr; onDone: (a: Account)
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [again, setAgain] = useState('');
-  const [demo, setDemo] = useState(true);
+  const [demo, setDemo] = useState(false);
   const [error, setError] = useState<AuthError | 'mismatch' | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -104,7 +106,7 @@ function SetUp({ tr, onDone, onSamples, onDemo }: { tr: Tr; onDone: (a: Account)
     )}
     <Card style={{ padding: 20 }}>
       <Text v="heading" style={{ fontSize: 18 }}>{tr('Set up this device', 'ഈ ഉപകരണം സജ്ജമാക്കുക')}</Text>
-      <Text style={{ marginTop: 4, marginBottom: 16 }}>{tr('Create the panchayat admin account. The admin then gives sign-ins to ASHA workers and the Health Inspector.', 'പഞ്ചായത്ത് അഡ്മിൻ അക്കൗണ്ട് ഉണ്ടാക്കുക. ആശാ പ്രവർത്തകർക്കും ഹെൽത്ത് ഇൻസ്പെക്ടർക്കും അഡ്മിൻ അക്കൗണ്ട് നൽകും.')}</Text>
+      <Text style={{ marginTop: 4, marginBottom: 16 }}>{tr('Create the panchayat admin account. The admin then gives sign-ins to field officers and the Health Inspector.', 'പഞ്ചായത്ത് അഡ്മിൻ അക്കൗണ്ട് ഉണ്ടാക്കുക. ഫീൽഡ് ഓഫീസർമാർക്കും ഹെൽത്ത് ഇൻസ്പെക്ടർക്കും അഡ്മിൻ അക്കൗണ്ട് നൽകും.')}</Text>
       {error && <Banner tone="danger">{error === 'mismatch' ? tr('The two passwords are different.', 'രണ്ട് പാസ്‌വേഡുകളും ഒന്നല്ല.') : authMessage(error, tr)}</Banner>}
       <Field label={tr('Your name', 'നിങ്ങളുടെ പേര്')}><Input label={tr('Your name', 'പേര്')} value={name} onChange={setName} /></Field>
       <Field label={tr('Username', 'യൂസർനെയിം')}><Input username label={tr('Username', 'യൂസർനെയിം')} value={username} onChange={setUsername} /></Field>
@@ -115,14 +117,14 @@ function SetUp({ tr, onDone, onSamples, onDemo }: { tr: Tr; onDone: (a: Account)
         <PasswordInput isNew label={tr('Password again', 'പാസ്‌വേഡ് വീണ്ടും')} showLabel={tr('Show second password', 'രണ്ടാമത്തേത് കാണിക്കുക')} value={again} onChange={setAgain} onSubmit={submit} />
       </Field>
       <Check checked={demo} onChange={setDemo} label={tr('Also add three demo accounts and 8 sample families', 'മൂന്ന് ഡെമോ അക്കൗണ്ടുകളും 8 സാമ്പിൾ കുടുംബങ്ങളും ചേർക്കുക')} />
-      {demo && <Text v="small" style={{ marginBottom: 12, marginLeft: 32 }}>{tr('sunitha (ASHA worker), biju (Health Inspector) and rajan (citizen). They use the password you chose above. For demonstrations only.', 'sunitha (ആശ), biju (ഹെൽത്ത് ഇൻസ്പെക്ടർ), rajan (പൗരൻ). മുകളിലെ അതേ പാസ്‌വേഡ്. ഡെമോയ്ക്ക് മാത്രം.')}</Text>}
+      {demo && <Text v="small" style={{ marginBottom: 12, marginLeft: 32 }}>{tr('sunitha (field officer), biju (Health Inspector) and rajan (citizen). They use the password you chose above. For demonstrations only.', 'sunitha (ഫീൽഡ് ഓഫീസർ), biju (ഹെൽത്ത് ഇൻസ്പെക്ടർ), rajan (പൗരൻ). മുകളിലെ അതേ പാസ്‌വേഡ്. ഡെമോയ്ക്ക് മാത്രം.')}</Text>}
       <Button label={busy ? tr('Creating account', 'അക്കൗണ്ട് ഉണ്ടാക്കുന്നു') : tr('Create account', 'അക്കൗണ്ട് ഉണ്ടാക്കുക')} disabled={busy || !name.trim() || !username || !password || !again} onPress={submit} />
     </Card>
     </View>
   );
 }
 
-function SignIn({ tr, timedOut, onDone, onErase }: { tr: Tr; timedOut: boolean; onDone: (a: Account, password: string) => void; onErase: () => Promise<void> }) {
+function SignIn({ tr, timedOut, onSignUp, onDone, onErase }: { tr: Tr; timedOut: boolean; onSignUp: () => void; onDone: (a: Account, password: string) => void; onErase: () => Promise<void> }) {
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [message, setMessage] = useState('');
@@ -155,11 +157,12 @@ function SignIn({ tr, timedOut, onDone, onErase }: { tr: Tr; timedOut: boolean; 
         <PasswordInput label={tr('Password', 'പാസ്‌വേഡ്')} showLabel={tr('Show password', 'പാസ്‌വേഡ് കാണിക്കുക')} value={password} onChange={setPassword} onSubmit={submit} />
       </Field>
       <Button label={busy ? tr('Checking', 'പരിശോധിക്കുന്നു') : tr('Sign in', 'സൈൻ ഇൻ')} disabled={busy || !username.trim() || !password} onPress={submit} />
+      <View style={{ marginTop: 10 }}><Button kind="secondary" label={tr('New here? Sign up', 'പുതിയ ആളാണോ? സൈൻ അപ്പ്')} onPress={onSignUp} /></View>
       <View style={{ marginTop: 8 }}><Button kind="quiet" label={tr('Can’t sign in?', 'സൈൻ ഇൻ ചെയ്യാനാവുന്നില്ലേ?')} onPress={() => setHelp(true)} /></View>
 
       <Sheet visible={help} onClose={() => setHelp(false)} title={tr('Can’t sign in?', 'സൈൻ ഇൻ ചെയ്യാനാവുന്നില്ലേ?')}>
-        <Text style={{ marginBottom: 10 }}>{tr('Families: ask your ASHA worker for a new password.', 'കുടുംബങ്ങൾ: ആശാ പ്രവർത്തകയോട് പുതിയ പാസ്‌വേഡ് ചോദിക്കുക.')}</Text>
-        <Text style={{ marginBottom: 20 }}>{tr('ASHA workers and the Health Inspector: ask the panchayat admin.', 'ആശാ പ്രവർത്തകരും ഹെൽത്ത് ഇൻസ്പെക്ടറും: പഞ്ചായത്ത് അഡ്മിനോട് ചോദിക്കുക.')}</Text>
+        <Text style={{ marginBottom: 10 }}>{tr('Families: ask your field officer for a new password.', 'കുടുംബങ്ങൾ: ഫീൽഡ് ഓഫീസറോട് പുതിയ പാസ്‌വേഡ് ചോദിക്കുക.')}</Text>
+        <Text style={{ marginBottom: 20 }}>{tr('Field officers and the Health Inspector: ask the panchayat admin.', 'ഫീൽഡ് ഓഫീസർമാരും ഹെൽത്ത് ഇൻസ്പെക്ടറും: പഞ്ചായത്ത് അഡ്മിനോട് ചോദിക്കുക.')}</Text>
         <Text v="heading">{tr('The admin password is lost', 'അഡ്മിൻ പാസ്‌വേഡ് നഷ്ടപ്പെട്ടു')}</Text>
         <Text style={{ marginTop: 4, marginBottom: 12 }}>{tr('Passwords can’t be recovered, because the app never keeps them. You can erase this device and start again. Every account and every household record on it will be gone.', 'പാസ്‌വേഡ് വീണ്ടെടുക്കാനാവില്ല. ഈ ഉപകരണം മായ്ച്ച് വീണ്ടും തുടങ്ങാം; എല്ലാ അക്കൗണ്ടുകളും കുടുംബ വിവരങ്ങളും നഷ്ടപ്പെടും.')}</Text>
         <Field label={tr('Type ERASE to confirm', 'ഉറപ്പാക്കാൻ ERASE എന്ന് ടൈപ്പ് ചെയ്യുക')}><Input username label={tr('Type ERASE', 'ERASE')} value={confirm} onChange={setConfirm} /></Field>
@@ -172,12 +175,55 @@ function SignIn({ tr, timedOut, onDone, onErase }: { tr: Tr; timedOut: boolean; 
         <Text style={{ marginTop: 4, marginBottom: 12 }}>{tr(`Tap one to sign in. The password for all four is ${DEMO_PASSWORD}`, `സൈൻ ഇൻ ചെയ്യാൻ ഒന്നിൽ തൊടുക. നാലിനും പാസ്‌വേഡ് ${DEMO_PASSWORD}`)}</Text>
         {[DEMO_ADMIN, ...DEMO_USERS].map((d) => (
           <View key={d.username} style={{ marginTop: 8 }}>
-            <Button kind="secondary" disabled={busy} label={`${{ ADMIN: tr('Panchayat admin', 'പഞ്ചായത്ത് അഡ്മിൻ'), ASHA: tr('ASHA worker', 'ആശാ പ്രവർത്തക'), HI: tr('Health Inspector', 'ഹെൽത്ത് ഇൻസ്പെക്ടർ'), CITIZEN: tr('Citizen', 'പൗരൻ') }[d.role]}: ${d.username}`} onPress={() => signIn(d.username, DEMO_PASSWORD)} />
+            <Button kind="secondary" disabled={busy} label={`${{ ADMIN: tr('Panchayat admin', 'പഞ്ചായത്ത് അഡ്മിൻ'), ASHA: tr('Field officer', 'ഫീൽഡ് ഓഫീസർ'), HI: tr('Health Inspector', 'ഹെൽത്ത് ഇൻസ്പെക്ടർ'), CITIZEN: tr('Citizen', 'പൗരൻ') }[d.role]}: ${d.username}`} onPress={() => signIn(d.username, DEMO_PASSWORD)} />
           </View>
         ))}
       </Card>
     )}
     </View>
+  );
+}
+
+/** A citizen joins a family that a field officer has already registered. */
+function SignUp({ tr, findFamily, onBack, onDone }: { tr: Tr; findFamily: Gate['findFamily']; onBack: () => void; onDone: (a: Account) => void }) {
+  const [code, setCode] = useState('');
+  const [phone, setPhone] = useState('');
+  const [name, setName] = useState('');
+  const [username, setUsername] = useState('');
+  const [password, setPassword] = useState('');
+  const [again, setAgain] = useState('');
+  const [message, setMessage] = useState('');
+  const [busy, setBusy] = useState(false);
+  const ready = code.trim() && phone && name.trim() && username.trim() && password && again;
+
+  const submit = async () => {
+    if (busy || !ready) return;
+    if (password !== again) return setMessage(tr('The two passwords are different.', 'രണ്ട് പാസ്‌വേഡുകളും ഒന്നല്ല.'));
+    setBusy(true);
+    const result = await accounts!.signUp({ name, username, password }, findFamily(code, phone));
+    setBusy(false);
+    if (result.ok) return onDone(result.account);
+    setMessage(authMessage(result.error, tr, result.waitSeconds));
+  };
+
+  return (
+    <Card style={{ padding: 20 }}>
+      <Text v="heading" style={{ fontSize: 18 }}>{tr('Sign up', 'സൈൻ അപ്പ്')}</Text>
+      <Text style={{ marginTop: 4, marginBottom: 16 }}>{tr('For families a field officer has already registered. The code is on your family card.', 'ഫീൽഡ് ഓഫീസർ ചേർത്ത കുടുംബങ്ങൾക്ക്. കോഡ് കുടുംബ കാർഡിലുണ്ട്.')}</Text>
+      <Field label={tr('Family code', 'കുടുംബ കോഡ്')}><Input username label={tr('Family code', 'കുടുംബ കോഡ്')} value={code} onChange={setCode} /></Field>
+      <Field label={tr('Mobile number', 'മൊബൈൽ നമ്പർ')} hint={tr('The number you gave the field officer.', 'ഫീൽഡ് ഓഫീസർക്ക് നൽകിയ നമ്പർ.')}><Input label={tr('Mobile number', 'മൊബൈൽ നമ്പർ')} keyboard="phone-pad" maxLength={10} value={phone} onChange={setPhone} /></Field>
+      <Field label={tr('Your name', 'നിങ്ങളുടെ പേര്')}><Input label={tr('Your name', 'നിങ്ങളുടെ പേര്')} value={name} onChange={setName} /></Field>
+      <Field label={tr('Choose a username', 'യൂസർനെയിം തിരഞ്ഞെടുക്കുക')}><Input username label={tr('Choose a username', 'യൂസർനെയിം തിരഞ്ഞെടുക്കുക')} value={username} onChange={setUsername} /></Field>
+      <Field label={tr('Password', 'പാസ്‌വേഡ്')} hint={tr(`At least ${MIN_PASSWORD} characters.`, `കുറഞ്ഞത് ${MIN_PASSWORD} അക്ഷരങ്ങൾ.`)}>
+        <PasswordInput isNew label={tr('Password', 'പാസ്‌വേഡ്')} showLabel={tr('Show password', 'പാസ്‌വേഡ് കാണിക്കുക')} value={password} onChange={setPassword} />
+      </Field>
+      <Field label={tr('Password again', 'പാസ്‌വേഡ് വീണ്ടും')}>
+        <PasswordInput isNew label={tr('Password again', 'പാസ്‌വേഡ് വീണ്ടും')} showLabel={tr('Show second password', 'രണ്ടാമത്തേത് കാണിക്കുക')} value={again} onChange={setAgain} onSubmit={submit} />
+      </Field>
+      {!!message && <Banner tone="danger">{message}</Banner>}
+      <Button label={busy ? tr('Creating account', 'അക്കൗണ്ട് ഉണ്ടാക്കുന്നു') : tr('Create account', 'അക്കൗണ്ട് ഉണ്ടാക്കുക')} disabled={busy || !ready} onPress={submit} />
+      <View style={{ marginTop: 8 }}><Button kind="quiet" label={tr('Back to sign in', 'സൈൻ ഇന്നിലേക്ക്')} onPress={onBack} /></View>
+    </Card>
   );
 }
 

@@ -16,10 +16,11 @@ export function DashboardScreen() {
   const uptake = all ? report.uptake : report.uptake.slice(0, 8);
   const widest = Math.max(1, ...report.uptake.map((u) => u.eligible));
   const latest = data.schemeAlerts[0];
+  const places = Array.from(new Set(data.households.map((h) => h.panchayat))).join(', ');
 
   return (
     <Screen>
-      <PageHeader title={tr('Overview', 'അവലോകനം')} subtitle={tr('Mulanthuruthy panchayat, Wards 4 and 5. Totals only, no names.', 'മുളന്തുരുത്തി പഞ്ചായത്ത്, വാർഡ് 4, 5. ആകെ കണക്കുകൾ മാത്രം, പേരുകളില്ല.')} />
+      <PageHeader title={tr('Overview', 'അവലോകനം')} subtitle={`${places ? `${places}. ` : ''}${tr('Totals only, no names.', 'ആകെ കണക്കുകൾ മാത്രം, പേരുകളില്ല.')}`} />
       <Stats>
         <Stat label={tr('Households', 'കുടുംബങ്ങൾ')} value={report.households} note={tr(`${report.members} people`, `${report.members} പേർ`)} />
         <Stat label={tr('Care 3 or more days late', '3 ദിവസത്തിലേറെ വൈകിയവ')} value={report.overdue} tone={report.escalated > 0 ? 'danger' : undefined} note={tr(`${report.escalated} over a week`, `${report.escalated} ഒരാഴ്ചയിലേറെ`)} />
@@ -54,7 +55,7 @@ export function DashboardScreen() {
             ].filter((p) => p.n > 0);
             const name = lang === 'ml' ? u.scheme.nameMl : u.scheme.name;
             return (
-              <View key={u.scheme.id} style={styles.uptake} accessible accessibilityLabel={`${name}: ${u.eligible} eligible, ${u.applied} applied, ${u.paid} paid`}>
+              <View key={u.scheme.id} style={styles.uptake} accessible accessibilityLabel={tr(`${name}: ${u.eligible} eligible, ${u.applied} applied, ${u.paid} paid`, `${name}: അർഹർ ${u.eligible}, അപേക്ഷിച്ചവർ ${u.applied}, തുക ലഭിച്ചവർ ${u.paid}`)}>
                 <Text style={{ fontSize: 14, lineHeight: 20 }} color={COLORS.ink}>{name}</Text>
                 <View style={{ flexDirection: 'row', gap: 2, width: `${Math.max(8, (u.eligible / widest) * 100)}%` }}>
                   {parts.map((p) => (
@@ -79,7 +80,7 @@ export function DashboardScreen() {
               {(
                 [
                   [tr('Vaccine doses given on schedule, under 5', 'അഞ്ചിൽ താഴെ: നൽകിയ ഡോസുകൾ'), w.dosesGivenPct === null ? '–' : `${w.dosesGivenPct}%`],
-                  [tr('ASHA worker’s open care tasks', 'ആശയുടെ ബാക്കി ജോലികൾ'), w.openTasks],
+                  [tr('Field officer’s open care tasks', 'ഫീൽഡ് ഓഫീസറുടെ ബാക്കി ജോലികൾ'), w.openTasks],
                   [tr('Care that is late', 'വൈകിയ പരിചരണം'), w.overdue],
                   [tr('Open grievances', 'പരാതികൾ'), w.openGrievances],
                 ] as [string, string | number][]

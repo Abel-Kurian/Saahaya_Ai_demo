@@ -17,6 +17,7 @@ import {
 } from 'react-native';
 import { COLORS, FONT, RADIUS, Tone, TONES, TOUCH, WIDE } from '../theme';
 import { useLanguage } from '../utils/i18n';
+import { useBottomInset } from './SafeArea';
 
 export type IconName = keyof typeof Ionicons.glyphMap;
 
@@ -196,6 +197,24 @@ export function Chips<T extends string>({ options, value, onChange, label }: { o
   );
 }
 
+/** Chips for a long list of people or families: a few at a time, with a search box. */
+export function SearchChips<T extends string>({ options, value, onChange, label }: { options: Option<T>[]; value: T | undefined; onChange: (v: T) => void; label: string }) {
+  const { tr } = useLanguage();
+  const [query, setQuery] = useState('');
+  const found = options.filter((o) => o.label.toLowerCase().includes(query.trim().toLowerCase()));
+  const shown = found.slice(0, 6);
+  const chosen = options.find((o) => o.value === value);
+  if (chosen && !shown.includes(chosen)) shown.unshift(chosen);
+  return (
+    <View style={{ gap: 10 }}>
+      {options.length > 6 && <Input icon="search" label={label} placeholder={label} value={query} onChange={setQuery} />}
+      <Chips options={shown} value={value} onChange={onChange} />
+      {found.length > 6 && <Text v="small">{tr(`${found.length} in the list. Type a name to find more.`, `പട്ടികയിൽ ${found.length} പേർ. കൂടുതൽ കാണാൻ പേര് ടൈപ്പ് ചെയ്യുക.`)}</Text>}
+      {found.length === 0 && <Text v="small">{tr('No one with that name.', 'ആ പേരിൽ ആരുമില്ല.')}</Text>}
+    </View>
+  );
+}
+
 export function Tabs<T extends string>({ options, value, onChange }: { options: (Option<T> & { count?: number })[]; value: T; onChange: (v: T) => void }) {
   return (
     <ScrollView horizontal showsHorizontalScrollIndicator={false} style={ui.tabs} contentContainerStyle={{ gap: 4, flexGrow: 1 }}>
@@ -355,18 +374,19 @@ export function Avatar({ name, size = 40 }: { name: string; size?: number }) {
 /** A panel over the page: slides up on a phone, centred on a wide screen. */
 export function Sheet({ visible, title, onClose, children, footer }: { visible: boolean; title: string; onClose: () => void; children: React.ReactNode; footer?: React.ReactNode }) {
   const wide = useWide();
+  const bottom = useBottomInset();
   const { tr } = useLanguage();
   return (
     <Modal visible={visible} transparent animationType={wide ? 'fade' : 'slide'} onRequestClose={onClose}>
       <View style={[ui.scrim, wide && { justifyContent: 'center', padding: 32 }]}>
-        <View style={[ui.sheet, wide ? { borderRadius: 14, maxHeight: '90%' } : { borderTopLeftRadius: 16, borderTopRightRadius: 16, maxHeight: '94%' }]} accessibilityViewIsModal>
+        <View style={[ui.sheet, wide ? { borderRadius: 14, maxHeight: '90%' } : { borderTopLeftRadius: 16, borderTopRightRadius: 16, maxHeight: '94%', paddingBottom: bottom }]} accessibilityViewIsModal>
           <View style={ui.sheetHead}>
             <Text v="heading" style={{ flex: 1, fontSize: 18 }} accessibilityRole="header">{title}</Text>
             <Pressable onPress={onClose} accessibilityRole="button" accessibilityLabel={tr('Close', 'അടയ്ക്കുക')} style={ui.back}>
               <Icon name="close" size={22} color={COLORS.ink} />
             </Pressable>
           </View>
-          <ScrollView style={{ flexShrink: 1 }} contentContainerStyle={{ padding: 20 }} keyboardShouldPersistTaps="handled">{children}</ScrollView>
+          <ScrollView style={{ flexShrink: 1 }} contentContainerStyle={{ padding: 20 }} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">{children}</ScrollView>
           {footer && <View style={ui.sheetFoot}>{footer}</View>}
         </View>
       </View>

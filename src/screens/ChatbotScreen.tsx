@@ -1,8 +1,8 @@
 import React, { useRef, useState } from 'react';
 import { KeyboardAvoidingView, Linking, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
-import { Button, Chips, Empty, Icon, Input, Screen, Text } from '../components/ui';
+import { Button, Chips, Empty, Icon, Input, Screen, SearchChips, Text } from '../components/ui';
 import { allCareEvents } from '../engine/careSchedule';
-import { generateChatbotReply } from '../engine/chatbotEngine';
+import { generateChatbotReply, grievanceCategory } from '../engine/chatbotEngine';
 import { activeRuleFor, evaluateMemberAllSchemes } from '../engine/eligibilityEngine';
 import { scopeData } from '../engine/permissions';
 import { addGrievance, newId } from '../store/actions';
@@ -20,6 +20,7 @@ export function ChatbotScreen() {
   const [memberId, setMemberId] = useState<string | undefined>(people[0]?.id);
   const [input, setInput] = useState('');
   const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [lastSchemeId, setLastSchemeId] = useState<string>();
   const scroll = useRef<React.ComponentRef<typeof ScrollView>>(null);
 
   const member = people.find((m) => m.id === memberId) ?? people[0];
@@ -41,9 +42,10 @@ export function ChatbotScreen() {
       language: lang, schemes: data.schemes, household, householdMembers: one.members, member,
       results: member && household ? evaluateMemberAllSchemes(member, household, data.schemes, data.rules, { today, householdMembers: one.members }) : [],
       docsByScheme: Object.fromEntries(data.schemes.map((s) => [s.id, activeRuleFor(s.id, data.rules, today)?.docs ?? []])),
-      events: allCareEvents(one, today), applications: one.applications,
+      events: allCareEvents(one, today), applications: one.applications, lastSchemeId,
     });
-    if (reply.grievanceText && household) run((d, t) => addGrievance(d, t, { householdId: household.id, category: 'Delay', text: reply.grievanceText! }));
+    if (reply.schemeId) setLastSchemeId(reply.schemeId);
+    if (reply.grievanceText && household) run((d, t) => addGrievance(d, t, { householdId: household.id, category: grievanceCategory(reply.grievanceText!), text: reply.grievanceText! }));
     const time = new Date().toTimeString().slice(0, 5);
     setMessages((m) => [...m, { id: newId('msg'), sender: 'user', text, timestamp: time }, { id: newId('msg'), sender: 'bot', text: reply.text, tag: reply.tag, timestamp: time }]);
     if (!raw) setInput('');
@@ -55,6 +57,7 @@ export function ChatbotScreen() {
     setMemberId(data.members.find((m) => m.householdId === id)?.id);
     // A new family must not see the last one's conversation.
     setMessages([]);
+    setLastSchemeId(undefined);
     setPicking(false);
   };
 
@@ -77,7 +80,7 @@ export function ChatbotScreen() {
             </View>
             {!session.householdId && <Button small kind="quiet" label={picking ? tr('Close', 'അടയ്ക്കുക') : tr('Change family', 'കുടുംബം മാറ്റുക')} onPress={() => setPicking(!picking)} />}
           </View>
-          {picking && <Chips options={data.households.map((h) => ({ value: h.id, label: h.headName }))} value={householdId} onChange={changeHousehold} />}
+          {picking && <SearchChips label={tr('Find a family', 'കുടുംബം തിരയുക')} options={data.households.map((h) => ({ value: h.id, label: h.headName }))} value={householdId} onChange={changeHousehold} />}
           {people.length > 1 && !picking && <Chips options={people.map((m) => ({ value: m.id, label: m.name }))} value={member?.id} onChange={setMemberId} />}
         </View>
       </View>

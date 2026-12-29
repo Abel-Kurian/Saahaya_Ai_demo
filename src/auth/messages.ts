@@ -15,6 +15,7 @@ export function authMessage(error: AuthError, tr: Tr, waitSeconds = 0): string {
     case 'password_same': return tr('Choose a password you are not using now.', 'ഇപ്പോഴുള്ളതല്ലാത്ത പാസ്‌വേഡ് തിരഞ്ഞെടുക്കുക.');
     case 'name_missing': return tr('Enter a name.', 'പേര് നൽകുക.');
     case 'last_admin': return tr('This is the only admin account, so it has to stay on.', 'ഇത് ഒരേയൊരു അഡ്മിൻ അക്കൗണ്ടാണ്; നിർത്താനാവില്ല.');
+    case 'no_match': return tr('These details don’t match. Check the family code and mobile number, or ask your field officer.', 'വിവരങ്ങൾ യോജിക്കുന്നില്ല. കുടുംബ കോഡും മൊബൈൽ നമ്പറും പരിശോധിക്കുക, അല്ലെങ്കിൽ ഫീൽഡ് ഓഫീസറോട് ചോദിക്കുക.');
     case 'not_allowed': return tr('Your account can’t do that.', 'നിങ്ങളുടെ അക്കൗണ്ടിന് ഇത് ചെയ്യാനാവില്ല.');
   }
 }

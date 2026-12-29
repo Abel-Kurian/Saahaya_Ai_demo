@@ -56,7 +56,6 @@ export function HouseholdsScreen({ onOpen }: { onOpen: (householdId: string) => 
                     {FIELD_OPTIONS.rationCardType.find((o) => o.value === h.rationCardType)?.[lang]} · {h.ward}
                   </Text>
                 </View>
-                {h.syncStatus === 'pending' && <Badge label={tr('Not synced', 'സിങ്ക് ബാക്കി')} />}
                 {n > 0 && <Badge tone="warning" label={tr(`${n} urgent`, `${n} അടിയന്തരം`)} />}
                 <Icon name="chevron-forward" />
               </Pressable>

@@ -5,6 +5,7 @@ import { readDate } from '../components/MemberFields';
 import { docLabel, DOC } from '../engine/documents';
 import { activeRuleFor, compareRules } from '../engine/eligibilityEngine';
 import { defaultValueFor, describeCondition, FIELDS, findField, OPERATORS_BY_KIND, operatorLabel } from '../engine/fields';
+import { useBack } from '../platform/back';
 import { newId, publishRule } from '../store/actions';
 import { useStore } from '../store/AppStore';
 import { COLORS } from '../theme';
@@ -23,8 +24,10 @@ export function SchemesScreen() {
   const [draftScheme, setDraftScheme] = useState<Scheme | null>(null);
 
   const scheme = draftScheme ?? data.schemes.find((s) => s.id === openId);
+  const close = () => { setOpenId(null); setDraftScheme(null); };
+  useBack(!!scheme, close);
   if (scheme) {
-    return <RuleEditor key={scheme.id} scheme={scheme} isNew={!!draftScheme} onBack={() => { setOpenId(null); setDraftScheme(null); }} onPublished={() => { setOpenId(scheme.id); setDraftScheme(null); }} />;
+    return <RuleEditor key={scheme.id} scheme={scheme} isNew={!!draftScheme} onBack={close} onPublished={() => { setOpenId(scheme.id); setDraftScheme(null); }} />;
   }
 
   const q = query.trim().toLowerCase();
@@ -77,18 +80,27 @@ function NewScheme({ onClose, onContinue }: { onClose: () => void; onContinue: (
   const [category, setCategory] = useState<SchemeCategory>();
   const [level, setLevel] = useState<Scheme['level']>('Kerala');
   const [perHousehold, setPerHousehold] = useState(false);
-  const ok = name.trim() && benefit.trim() && where.trim() && category && /^\d+$/.test(value);
+  const missing = [
+    !name.trim() && tr('scheme name', 'പദ്ധതിയുടെ പേര്'),
+    !category && tr('category', 'വിഭാഗം'),
+    !benefit.trim() && tr('what people get', 'ആനുകൂല്യം'),
+    !/^\d+$/.test(value) && tr('rough worth (numbers only)', 'ഏകദേശ മൂല്യം (അക്കങ്ങൾ മാത്രം)'),
+    !where.trim() && tr('where to apply', 'അപേക്ഷിക്കേണ്ട സ്ഥലം'),
+  ].filter(Boolean);
   return (
     <Sheet
       visible
       onClose={onClose}
       title={tr('Add scheme', 'പദ്ധതി ചേർക്കുക')}
       footer={
-        <Button grow disabled={!ok} label={tr('Continue to rules', 'ചട്ടങ്ങളിലേക്ക്')} onPress={() =>
+        <>
+        <Button grow kind="secondary" label={tr('Cancel', 'റദ്ദാക്കുക')} onPress={onClose} />
+        <Button grow disabled={missing.length > 0} label={tr('Continue', 'തുടരുക')} onPress={() =>
           onContinue({
             id: newId('scheme'), name: name.trim(), nameMl: nameMl.trim() || name.trim(), level, category: category!, benefit: benefit.trim(), benefitMl: benefit.trim(),
             monthlyValueInr: Number(value), perHousehold, whereToApply: where.trim(), availability: 'open',
           })} />
+        </>
       }
     >
       <Field label={tr('Scheme name', 'പദ്ധതിയുടെ പേര്')}><Input label="Name" value={name} onChange={setName} /></Field>
@@ -99,6 +111,7 @@ function NewScheme({ onClose, onContinue }: { onClose: () => void; onContinue: (
       <Field label={tr('Rough worth per month (₹)', 'മാസത്തെ ഏകദേശ മൂല്യം (₹)')} hint={tr('Used only to order schemes.', 'ക്രമീകരിക്കാൻ മാത്രം.')}><Input label="Monthly value" keyboard="numeric" value={value} onChange={setValue} /></Field>
       <Field label={tr('Where to apply', 'അപേക്ഷിക്കേണ്ട സ്ഥലം')}><Input label="Where to apply" value={where} onChange={setWhere} /></Field>
       <Field label={tr('One application per household', 'ഒരു കുടുംബത്തിന് ഒരു അപേക്ഷ')}><YesNo label="per household" allowUnknown={false} value={perHousehold} onChange={(v) => setPerHousehold(!!v)} /></Field>
+      {missing.length > 0 && <Banner tone="neutral">{`${tr('Still needed', 'ഇനിയും വേണ്ടത്')}: ${missing.join(', ')}`}</Banner>}
     </Sheet>
   );
 }
@@ -223,7 +236,7 @@ function RuleEditor({ scheme, isNew, onBack, onPublished }: { scheme: Scheme; is
       >
         <Text>
           {tr(
-            `${scheme.name} will change from ${formatDate(finished.effectiveFrom)}. ${impact.newlyEligible.length} people become eligible and ${impact.noLongerEligible.length} stop being eligible. ASHA workers see the change at once, and the old version is kept.`,
+            `${scheme.name} will change from ${formatDate(finished.effectiveFrom)}. ${impact.newlyEligible.length} people become eligible and ${impact.noLongerEligible.length} stop being eligible. Field officers see the change at once, and the old version is kept.`,
             `${scheme.nameMl} ${formatDate(finished.effectiveFrom, 'ml')} മുതൽ മാറും. ${impact.newlyEligible.length} പേർ അർഹരാകും, ${impact.noLongerEligible.length} പേർക്ക് അർഹത നഷ്ടപ്പെടും. പഴയ പതിപ്പ് സൂക്ഷിക്കും.`
           )}
         </Text>

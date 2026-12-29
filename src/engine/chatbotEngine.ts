@@ -3,15 +3,25 @@ import {
   CareEvent,
   ChatTag,
   EligibilityResult,
+  GrievanceCategory,
   Household,
   Language,
   Member,
+  RuleGroup,
   Scheme,
 } from '../types/models';
 import { formatDate } from '../utils/dates';
 import { isOpen } from './careSchedule';
 import { docLabel } from './documents';
 import { describeCondition, findField } from './fields';
+
+/** Files a complaint under the closest heading. Anything unclear counts as a delay. */
+export function grievanceCategory(text: string): GrievanceCategory {
+  if (/reject|refused|denied|നിരസിച്ച/i.test(text)) return 'Rejected Application';
+  if (/wrong|incorrect|mistake|തെറ്റ/i.test(text)) return 'Wrong Data';
+  if (/not (been )?(received|paid|credited|got)|no (money|payment)|(didn.?t|did not|haven.?t|have not) (get|got|receive)|കിട്ടിയില്ല|ലഭിച്ചില്ല/i.test(text)) return 'Missing Benefit';
+  return 'Delay';
+}
 
 /**
  * The assistant answers from stored records and nothing else. It is handed one household's data, so it
@@ -28,6 +38,8 @@ export interface ChatbotContext {
   docsByScheme: Record<string, string[]>;
   events: CareEvent[];
   applications: Application[];
+  /** The scheme talked about last, so “what documents?” can follow on from it. */
+  lastSchemeId?: string;
 }
 
 export interface ChatbotResponse {
@@ -35,45 +47,83 @@ export interface ChatbotResponse {
   tag: ChatTag;
   /** Set when the reply should open a complaint. The caller files it. */
   grievanceText?: string;
+  /** The scheme this reply is about. */
+  schemeId?: string;
 }
 
-const SELF_HARM = ['suicide', 'suicidal', 'kill myself', 'end my life', 'want to die', 'self harm', 'ആത്മഹത്യ', 'മരിക്കണം', 'ജീവനൊടുക്ക'];
+const SELF_HARM = ['suicide', 'suicidal', 'kill myself', 'end my life', 'want to die', 'self harm', 'ആത്മഹത്യ', 'മരിക്കണം', 'ജീവനൊടുക്ക', 'athmahathya', 'aathmahathya', 'marikkanam', 'chavanam'];
 
 const EMERGENCY = [
   'chest pain', 'heart attack', 'cannot breathe', "can't breathe", 'not breathing', 'difficulty breathing', 'breathless',
   'unconscious', 'fainted', 'bleeding', 'stroke', 'seizure', 'fits', 'emergency', 'ambulance', 'accident', 'snake bite', 'snakebite',
   'poison', 'burns', 'labour pain', 'labor pain', '108',
   'നെഞ്ചുവേദന', 'ഹൃദയാഘാതം', 'ശ്വാസം', 'രക്തസ്രാവം', 'ബോധമില്ല', 'ബോധം', 'അത്യാഹിതം', 'അടിയന്തര', 'പാമ്പ്', 'ആംബുലൻസ്', 'പ്രസവവേദന',
+  'nenju vedana', 'nenjuvedana', 'nenjuvedhana', 'swasam', 'shwasam', 'raktham', 'raktasravam', 'bodham', 'bodhamilla', 'pambu', 'paambu', 'prasavavedana',
 ];
 
 const MEDICAL_ADVICE = [
   'diagnose', 'diagnosis', 'medicine', 'medicines', 'tablet', 'tablets', 'pill', 'pills', 'dosage', 'prescribe', 'prescription',
   'treatment', 'cure', 'antibiotic', 'paracetamol', 'insulin', 'should i take', 'stop taking', 'home remedy',
-  'fever', 'headache', 'cough', 'vomiting', 'rash', 'side effect', 'side effects',
+  'fever', 'sick', 'illness', 'headache', 'cough', 'vomiting', 'rash', 'side effect', 'side effects',
   'മരുന്ന്', 'ചികിത്സ', 'ഗുളിക', 'പനി', 'തലവേദന', 'ചുമ', 'ഛർദ്ദി',
+  'marunnu', 'marunn', 'gulika', 'pani', 'panikku', 'thalavedana', 'chuma', 'chikitsa',
 ];
 
 const DECISION = [
   'am i eligible', 'are we eligible', 'is she eligible', 'is he eligible', 'do i qualify', 'do we qualify', 'can i get', 'can we get',
   'will i get', 'will we get', 'approve', 'guarantee', 'promise',
   'കിട്ടുമോ', 'ലഭിക്കുമോ', 'അർഹതയുണ്ടോ', 'അർഹനാണോ', 'അർഹയാണോ',
+  'kittumo', 'kittuo', 'labhikkumo', 'arhathayundo', 'arhatha undo',
 ];
 
 /** Words too common in scheme names to identify one. */
 const GENERIC = new Set([
   'pension', 'yojana', 'scheme', 'mission', 'health', 'insurance', 'programme', 'women', 'workers', 'housing', 'national', 'post',
-  'matric', 'scholarships', 'old', 'age', 'universal', 'പെൻഷൻ', 'പദ്ധതി', 'യോജന', 'മിഷൻ', 'വയസ്സ്', 'കഴിഞ്ഞ',
+  'matric', 'scholarships', 'for', 'and', 'life', 'old', 'age', 'universal', 'പെൻഷൻ', 'പദ്ധതി', 'യോജന', 'മിഷൻ', 'വയസ്സ്', 'കഴിഞ്ഞ',
 ]);
 
 /** Everyday names people use for schemes. */
 const ALIASES: Record<string, string[]> = {
-  ignoaps: ['old age pension', 'വാർദ്ധക്യകാല', 'വയോജന പെൻഷൻ'],
-  life_mission: ['house', 'housing', 'life mission', 'വീട്', 'ലൈഫ്'],
-  pm_ujjwala: ['gas connection', 'lpg', 'ഗ്യാസ്'],
-  egrantz: ['scholarship', 'e-grantz', 'സ്കോളർഷിപ്പ്'],
-  kasp_pmjay: ['karunya', 'pmjay', 'pm-jay', 'health card', 'കാരുണ്യ'],
-  widow_pension: ['വിധവ'],
+  ignoaps: ['old age pension', 'old age', 'old people', 'old person', 'elderly', 'senior citizen', 'senior citizens', 'വാർദ്ധക്യ', 'വയോജന പെൻഷൻ', 'വയസ്സായ', 'പ്രായമായ', 'vardhakya', 'vayassaya', 'prayamaya'],
+  agri_pension: ['farm worker', 'farm workers', 'farm labourer', 'agricultural worker', 'കർഷകത്തൊഴിലാളി', 'karshaka thozhilali'],
+  vayomithram: ['mobile clinic', 'വയോമിത്രം'],
+  widow_pension: ['widow', 'widows', 'husband died', 'husband passed away', 'husband is dead', 'husband is no more', 'വിധവ', 'ഭർത്താവ് മരിച്ച', 'bharthavu marichu', 'vidhava', 'vidava'],
+  unmarried_women_pension: ['single woman', 'single women', 'അവിവാഹിത', 'avivahitha'],
+  disability_pension: ['disabled', 'disability', 'handicapped', 'cannot walk', "can't walk", 'blind', 'deaf', 'ഭിന്നശേഷി', 'വികലാംഗ', 'bhinnasheshi', 'vikalanga'],
+  aswasakiranam: ['caregiver', 'carer', 'bedridden', 'കിടപ്പുരോഗി', 'kidappu rogi'],
+  kasp_pmjay: ['karunya', 'pmjay', 'pm-jay', 'health card', 'health insurance', 'hospital bill', 'hospital bills', 'hospital expenses', 'കാരുണ്യ', 'ഇൻഷുറൻസ്', 'ആശുപത്രി ചെലവ', 'ആശുപത്രി ബിൽ', 'ashupathri chelavu', 'karunya card'],
+  ayushman_vay_vandana: ['above 70', 'over 70', '70 years'],
+  pmmvy: ['pregnant', 'pregnancy', 'first child', 'ഗർഭിണി', 'garbhini', 'mathru vandana'],
+  jsy: ['hospital delivery', 'delivery money', 'പ്രസവ', 'prasavam', 'prasavathinu'],
+  life_mission: ['house', 'housing', 'life mission', 'വീട്', 'വീടി', 'ലൈഫ്', 'veedu', 'veed', 'veedinu', 'veedu vekkan'],
+  pm_ujjwala: ['gas connection', 'gas', 'gas cylinder', 'gas stove', 'lpg', 'ഗ്യാസ്'],
+  pm_kisan: ['farmer', 'farmers', 'kisan', 'കർഷക', 'കൃഷി', 'karshakan', 'karshakar', 'krishi'],
+  pm_sym: ['daily wage', 'unorganised worker', 'unorganised workers', 'കൂലിപ്പണി', 'koolippani'],
+  egrantz: ['scholarship', 'e-grantz', 'egrantz', 'student', 'students', 'study', 'studies', 'college', 'college fees', 'സ്കോളർഷിപ്പ്', 'പഠന', 'padikkan', 'padanam'],
+  sukanya_samriddhi: ['girl child', 'save for my daughter', 'savings for daughter', 'daughter', 'പെൺകുട്ടി', 'സുകന്യ', 'penkutti'],
 };
+
+/** What someone wants to know about a scheme, in English, Malayalam, and Malayalam typed in English letters. */
+const ASKS = {
+  docs: ['document', 'documents', 'papers', 'certificate', 'certificates', 'proof', 'രേഖകൾ', 'രേഖക', 'എന്ത് രേഖ', 'സർട്ടിഫിക്കറ്റ്', 'rekha', 'rekhakal', 'rekhagal'],
+  where: ['where', 'apply', 'how to apply', 'which office', 'എവിടെ', 'അപേക്ഷിക്ക', 'evide', 'evideya', 'evideyanu', 'apekshikkan', 'apekshikkam', 'apekshikkanam', 'apekshikkuka'],
+  amount: ['how much', 'amount', 'benefit', 'എത്ര', 'തുക', 'ethra', 'etra', 'thuka'],
+  who: ['who can', 'who is eligible', 'who are eligible', 'who gets', 'who will get', 'criteria', 'rules', 'conditions', 'eligibility', 'age limit', 'income limit', 'ആർക്ക്', 'ആർക്കാണ്', 'ആർക്കൊക്കെ', 'യോഗ്യത', 'നിബന്ധന', 'ചട്ടങ്ങൾ', 'പ്രായപരിധി', 'arkku', 'aarkku', 'arkokke', 'aarkokke', 'yogyatha'],
+};
+const STATUS = ['application status', 'applications', 'status', 'payment', 'paid', 'my application', 'money come', 'money came', 'my money', 'money credited', 'pension come', 'pension credited',
+  'പണം വന്ന', 'പൈസ വന്ന', 'തുക വന്ന', 'പെൻഷൻ വന്ന', 'അപേക്ഷയുടെ', 'അപേക്ഷ എന്താ', 'നില എന്ത', 'paisa vanno', 'panam vanno', 'pension vanno', 'apekshayude'];
+const COMPLAIN = ['complain', 'to complain', 'make a complaint', 'file a complaint', 'log a complaint', 'raise a complaint', 'parathi', 'paraathi', 'parathi parayanam'];
+const GREETING = /^(hi+|hello+|hey+|good (morning|afternoon|evening)|namaste|namaskaram|നമസ്കാരം|നമസ്തേ|ഹലോ|ഹായ്)( there| sir| madam| bro)?[\s!.,]*$/;
+const THANKS = /^(ok(ay)? )?(thank you|thanks|thank u|nanni|നന്ദി)( very much| so much| bro)?[\s!.,]*$/;
+const ABOUT = ['what can you do', 'who are you', 'what do you do', 'how can you help', 'what can i ask', 'can you help me', 'help me', 'doubt', 'doubts', 'a question', 'are you a robot', 'are you human', 'സംശയ', 'samshayam', 'samsayam', 'നിങ്ങൾ ആരാണ്', 'എന്ത് ചെയ്യാൻ കഴിയും', 'എന്ത് ചോദിക്കാം', 'സഹായിക്കാമോ', 'sahayikkamo', 'nee aara', 'ningal aaranu'];
+const asksForList = (q: string) =>
+  /\b(what|which|any|list|show)\b.*\b(schemes?|benefits|help|pensions?)\b/.test(q) || /\b(my|our) schemes\b/.test(q) ||
+  /(ഏതൊക്കെ|എന്തൊക്കെ|ഏതെല്ലാം|എന്തെല്ലാം|ഏത്|എന്ത്).*(പദ്ധതി|ആനുകൂല്യ|സഹായ|പെൻഷൻ)/.test(q) ||
+  /\b(eth?okke|enthokke|enthoke|ethellam|enthellam|enthu|ethu)\b.*(pad?dhathi|scheme|sahayam|anukoolyam|pension|kittum)/.test(q);
+
+/** Older Malayalam keyboards write some letters as two characters and an invisible joiner. */
+const CHILLU: Record<string, string> = { '\u0D23': '\u0D7A', '\u0D28': '\u0D7B', '\u0D30': '\u0D7C', '\u0D32': '\u0D7D', '\u0D33': '\u0D7E' };
+const tidy = (text: string) => text.toLowerCase().replace(/([ണനരലള])\u0D4D\u200D/g, (_, c: string) => CHILLU[c]).replace(/[\u200B-\u200D]/g, '').replace(/\s+/g, ' ');
 
 const hasMalayalam = (s: string) => /[\u0D00-\u0D7F]/.test(s);
 
@@ -112,7 +162,7 @@ const STATUS_ML: Record<string, string> = {
 
 export function generateChatbotReply(queryRaw: string, ctx: ChatbotContext): ChatbotResponse {
   const query = queryRaw.trim();
-  const q = query.toLowerCase().replace(/\s+/g, ' ');
+  const q = tidy(query);
   const ml = ctx.language === 'ml' || hasMalayalam(query);
   const lang: Language = ml ? 'ml' : 'en';
   const say = (en: string, mal: string) => (ml ? mal : en);
@@ -140,9 +190,9 @@ export function generateChatbotReply(queryRaw: string, ctx: ChatbotContext): Cha
   }
 
   // 2. A complaint is taken down in the person's own words, even if it mentions medicines or eligibility.
-  if (/^(complaint|grievance|പരാതി)(\s|:|$)/i.test(q) || mentions(q, ['file a complaint', 'log a complaint', 'raise a complaint']) || q.includes('പരാതി')) {
+  if (/^(complaint|grievance|പരാതി)(\s|:|$)/i.test(q) || mentions(q, COMPLAIN) || q.includes('പരാതി')) {
     const text = query.replace(/^(complaint|grievance|പരാതി)\s*:?\s*/i, '').trim();
-    if (!text || mentions(q, ['file a complaint', 'log a complaint', 'raise a complaint'])) {
+    if (!text || mentions(q, COMPLAIN)) {
       return handoff(
         'Type “Complaint:” followed by what went wrong, and I will send it to the panchayat.',
         '“പരാതി:” എന്നെഴുതി പ്രശ്നം വിവരിക്കുക. ഞാൻ അത് പഞ്ചായത്തിന് കൈമാറാം.'
@@ -175,28 +225,68 @@ export function generateChatbotReply(queryRaw: string, ctx: ChatbotContext): Cha
     return {
       tag: 'REFUSED',
       text: say(
-        'I can’t suggest medicines or say what an illness might be. Please see a doctor at the health centre or ask your ASHA worker. In an emergency, call 108.',
-        'മരുന്ന് നിർദ്ദേശിക്കാനോ രോഗം പറയാനോ എനിക്ക് കഴിയില്ല. ആരോഗ്യ കേന്ദ്രത്തിലെ ഡോക്ടറെയോ ആശാ പ്രവർത്തകയെയോ കാണുക. അടിയന്തരമെങ്കിൽ 108 വിളിക്കുക.'
+        'I can’t suggest medicines or say what an illness might be. Please see a doctor at the health centre or ask your field officer. In an emergency, call 108.',
+        'മരുന്ന് നിർദ്ദേശിക്കാനോ രോഗം പറയാനോ എനിക്ക് കഴിയില്ല. ആരോഗ്യ കേന്ദ്രത്തിലെ ഡോക്ടറെയോ ഫീൽഡ് ഓഫീസറെയോ കാണുക. അടിയന്തരമെങ്കിൽ 108 വിളിക്കുക.'
       ),
     };
   }
 
-  const scheme = matchScheme(q, ctx.schemes);
+  // 4. Small talk.
+  const offer = say(
+    'You can ask me about a scheme: how much it gives, who can get it, which documents it needs and where to apply. I can also tell you vaccine dates and application status.',
+    'പദ്ധതികളെക്കുറിച്ച് ചോദിക്കാം: എത്ര കിട്ടും, ആർക്ക് കിട്ടും, എന്തൊക്കെ രേഖകൾ വേണം, എവിടെ അപേക്ഷിക്കണം. വാക്സിൻ തീയതിയും അപേക്ഷയുടെ നിലയും പറയാം.'
+  );
+  if (GREETING.test(q)) return { tag: 'ANSWER', text: `${say('Hello!', 'നമസ്കാരം!')} ${offer}` };
+  if (THANKS.test(q)) return { tag: 'ANSWER', text: say('You’re welcome. Ask me anything else about the schemes.', 'സന്തോഷം. പദ്ധതികളെക്കുറിച്ച് ഇനിയും ചോദിക്കാം.') };
+  if (mentions(q, ABOUT)) return { tag: 'ANSWER', text: offer };
 
-  // 4. Never a decision or a promise, but point to the result already on record.
-  if (mentions(q, DECISION)) {
+  const named = matchScheme(q, ctx.schemes);
+  const asks = (Object.keys(ASKS) as (keyof typeof ASKS)[]).filter((k) => mentions(q, ASKS[k]));
+  const listed = asksForList(q);
+  const status = mentions(q, STATUS);
+  const last = ctx.schemes.find((s) => s.id === ctx.lastSchemeId);
+  const scheme = named ?? (asks.length > 0 && !listed && !status ? last : undefined);
+
+  /** The result already worked out by the rules, with the reasons. */
+  const onRecord = (scheme: Scheme): string | undefined => {
+    const member = ctx.member;
+    const result = ctx.results.find((r) => r.scheme.id === scheme.id);
+    if (!result || !member) return undefined;
+    const title = ml ? scheme.nameMl : scheme.name;
+    const lines = (status: 'pass' | 'fail') =>
+      result.checks.filter((c) => c.status === status).map((c) => `• ${ml ? describeCondition(c.condition, 'ml', c.group === 'none') : c.condition.label}`);
+    if (result.outcome === 'eligible') {
+      const closed = scheme.availability !== 'open';
+      return `${say(`On record, ${member.name} meets the rules for ${title}:`, `രേഖ പ്രകാരം ${member.name} – ${title} – ചട്ടങ്ങൾ പാലിക്കുന്നു:`)}\n${lines('pass').join('\n')}${closed ? `\n${(ml ? scheme.statusNoteMl : scheme.statusNote) ?? ''}` : `\n${say('The panchayat makes the final decision.', 'അന്തിമ തീരുമാനം പഞ്ചായത്തിന്റേതാണ്.')}`}`;
+    }
+    if (result.outcome === 'missing_info') {
+      const asks = result.missingFields.map((f) => {
+        const [scope, field] = f.split('.');
+        const def = findField(scope, field);
+        return `• ${(ml ? def?.ml : def?.en) ?? field}`;
+      });
+      return `${say(`Some details about ${member.name} are still needed before ${title} can be checked:`, `${member.name} – ${title} പരിശോധിക്കാൻ ഈ വിവരങ്ങൾ കൂടി വേണം:`)}\n${asks.join('\n')}`;
+    }
+    return `${say(`On record, ${member.name} does not meet these rules for ${title}:`, `രേഖ പ്രകാരം ${member.name} – ${title} – ഈ ചട്ടങ്ങൾ പാലിക്കുന്നില്ല:`)}\n${lines('fail').join('\n')}`;
+  };
+
+
+  // 5. Never a decision or a promise, but give the result already on record.
+  if (mentions(q, DECISION) && !listed && !(scheme && mentions(q, ['how much', 'എത്ര', 'ethra']))) {
+    const record = scheme && onRecord(scheme);
+    if (record) return { tag: 'REFUSED', schemeId: scheme.id, text: `${say('I can’t promise a benefit. The panchayat decides.', 'ആനുകൂല്യം ഉറപ്പുനൽകാൻ എനിക്ക് കഴിയില്ല. തീരുമാനിക്കുന്നത് പഞ്ചായത്താണ്.')} ${record}` };
     return {
       tag: 'REFUSED',
       text: say(
-        `I can’t decide who is eligible or promise a benefit. The scheme rules do that, from the details your ASHA worker recorded, and the panchayat confirms it.${scheme ? ` Ask “Why ${scheme.name}?” to hear the result on record.` : ''}`,
-        'അർഹത തീരുമാനിക്കാനോ ആനുകൂല്യം ഉറപ്പുനൽകാനോ എനിക്ക് കഴിയില്ല. ആശാ പ്രവർത്തക രേഖപ്പെടുത്തിയ വിവരങ്ങൾ വെച്ച് പദ്ധതിയുടെ ചട്ടങ്ങളാണ് അത് നിശ്ചയിക്കുന്നത്; പഞ്ചായത്ത് സ്ഥിരീകരിക്കും.'
+        `I can’t decide who is eligible or promise a benefit. The scheme rules do that, from the details your field officer recorded, and the panchayat confirms it.`,
+        'അർഹത തീരുമാനിക്കാനോ ആനുകൂല്യം ഉറപ്പുനൽകാനോ എനിക്ക് കഴിയില്ല. ഫീൽഡ് ഓഫീസർ രേഖപ്പെടുത്തിയ വിവരങ്ങൾ വെച്ച് പദ്ധതിയുടെ ചട്ടങ്ങളാണ് അത് നിശ്ചയിക്കുന്നത്; പഞ്ചായത്ത് സ്ഥിരീകരിക്കും.'
       ),
     };
   }
 
-  // 5. Vaccine and check-up dates. "VACCINE" on its own is the SMS keyword.
+  // 6. Vaccine and check-up dates. "VACCINE" on its own is the SMS keyword.
   const sms = q.match(/^(?:sms\s*:?\s*)?(vaccine|schemes)$/)?.[1];
-  if (sms === 'vaccine' || mentions(q, ['vaccine', 'vaccines', 'vaccination', 'immunization', 'immunisation', 'dose', 'checkup', 'check-up']) || q.includes('വാക്സിൻ') || q.includes('കുത്തിവയ്')) {
+  if (sms === 'vaccine' || mentions(q, ['vaccine', 'vaccines', 'vaccination', 'immunization', 'immunisation', 'injection', 'injections', 'dose', 'checkup', 'check-up', 'vaksin', 'kuthivep', 'kuthiveppu', 'വാക്സിൻ', 'കുത്തിവയ്', 'കുത്തിവെ'])) {
     const upcoming = ctx.events
       .filter((e) => (e.kind === 'vaccine' || e.kind === 'anc') && (isOpen(e) || (e.status === 'Scheduled' && !e.waitingFor)))
       .sort((a, b) => (a.dueDate < b.dueDate ? -1 : 1))
@@ -216,32 +306,38 @@ export function generateChatbotReply(queryRaw: string, ctx: ChatbotContext): Cha
     };
   }
 
-  // 6. Schemes on record for this person.
-  const wantsList = sms === 'schemes' || /\b(which|what|list|my|our) schemes\b/.test(q) || q.includes('ഏതൊക്കെ പദ്ധതി');
-  const wantsReason = mentions(q, ['why', 'reason', 'reasons', 'eligible', 'not eligible']) || q.includes('കാരണം') || q.includes('എന്തുകൊണ്ട്');
-  if (wantsReason && scheme && ctx.member) {
-    const result = ctx.results.find((r) => r.scheme.id === scheme.id);
-    if (result) {
-      const title = ml ? scheme.nameMl : scheme.name;
-      const lines = (status: 'pass' | 'fail') =>
-        result.checks.filter((c) => c.status === status).map((c) => `• ${ml ? describeCondition(c.condition, 'ml', c.group === 'none') : c.condition.label}`);
-      if (result.outcome === 'eligible') {
-        const closed = scheme.availability !== 'open';
-        return {
-          tag: 'ANSWER',
-          text: `${say(`On record, ${ctx.member.name} meets the rules for ${title}:`, `രേഖ പ്രകാരം ${ctx.member.name} – ${title} – ചട്ടങ്ങൾ പാലിക്കുന്നു:`)}\n${lines('pass').join('\n')}${closed ? `\n${(ml ? scheme.statusNoteMl : scheme.statusNote) ?? ''}` : `\n${say('The panchayat makes the final decision.', 'അന്തിമ തീരുമാനം പഞ്ചായത്തിന്റേതാണ്.')}`}`,
-        };
-      }
-      if (result.outcome === 'missing_info') {
-        const asks = result.missingFields.map((f) => {
-          const [scope, field] = f.split('.');
-          const def = findField(scope, field);
-          return `• ${(ml ? def?.ml : def?.en) ?? field}`;
-        });
-        return { tag: 'ANSWER', text: `${say(`Some details are still needed before ${title} can be checked:`, `${title} പരിശോധിക്കാൻ ഈ വിവരങ്ങൾ കൂടി വേണം:`)}\n${asks.join('\n')}` };
-      }
-      return { tag: 'ANSWER', text: `${say(`On record, ${ctx.member.name} does not meet these rules for ${title}:`, `രേഖ പ്രകാരം ${title} – ഈ ചട്ടങ്ങൾ പാലിക്കുന്നില്ല:`)}\n${lines('fail').join('\n')}` };
+  // 7. One thing about one scheme.
+  if (scheme && asks.length > 0 && !status) {
+    const lines: string[] = [];
+    if (asks.includes('amount')) lines.push(`${say('Benefit', 'ആനുകൂല്യം')}: ${ml ? scheme.benefitMl : scheme.benefit}`);
+    if (asks.includes('who')) {
+      const checks = ctx.results.find((r) => r.scheme.id === scheme.id)?.checks ?? [];
+      const rules = (group: RuleGroup) => checks.filter((c) => c.group === group).map((c) => `• ${ml ? describeCondition(c.condition, 'ml', group === 'none') : c.condition.label}`);
+      if (rules('all').length || rules('none').length) lines.push(say('Must meet all of these:', 'ഇവയെല്ലാം വേണം:'), ...rules('all'), ...rules('none'));
+      if (rules('any').length) lines.push(say('And at least one of these:', 'ഇവയിലൊന്നെങ്കിലും വേണം:'), ...rules('any'));
     }
+    if (asks.includes('docs')) lines.push(`${say('Documents', 'രേഖകൾ')}: ${(ctx.docsByScheme[scheme.id] ?? []).map((d) => docLabel(d, lang)).join(', ')}`);
+    if (asks.includes('where')) lines.push(`${say('Where to apply', 'അപേക്ഷിക്കേണ്ട സ്ഥലം')}: ${scheme.whereToApply}`);
+    const note = ml ? scheme.statusNoteMl : scheme.statusNote;
+    if (note) lines.push(`${say('Note', 'കുറിപ്പ്')}: ${note}`);
+    return { tag: 'ANSWER', schemeId: scheme.id, text: [ml ? scheme.nameMl : scheme.name, ...lines].join('\n') };
+  }
+
+  // "Any pension?" could mean several, so name them all instead of guessing.
+  if (!named && !status && mentions(q, ['pension', 'pensions', 'പെൻഷൻ'])) {
+    const pensions = ctx.schemes.filter((s) => s.isSocialPension).map((s) => `• ${ml ? s.nameMl : s.name}`);
+    return { tag: 'ANSWER', text: `${say('These are the pensions I know:', 'എനിക്ക് അറിയാവുന്ന പെൻഷനുകൾ:')}\n${pensions.join('\n')}\n${say('Ask me about any one of them.', 'ഇതിൽ ഏതിനെക്കുറിച്ചും ചോദിക്കാം.')}` };
+  }
+
+  // 8. Every scheme the app knows, then the ones on record for this person.
+  if (/\b(all( the)?|how many|total) schemes\b/.test(q) || /(എല്ലാ|എത്ര) പദ്ധതി/.test(q)) {
+    return { tag: 'ANSWER', text: `${say(`I know ${ctx.schemes.length} schemes:`, `എനിക്ക് അറിയാവുന്ന ${ctx.schemes.length} പദ്ധതികൾ:`)}\n${ctx.schemes.map((s, i) => `${i + 1}. ${ml ? s.nameMl : s.name}`).join('\n')}` };
+  }
+  const wantsList = sms === 'schemes' || (listed && !named && !status);
+  const wantsReason = mentions(q, ['why', 'reason', 'reasons', 'eligible', 'not eligible']) || q.includes('കാരണം') || q.includes('എന്തുകൊണ്ട്') || mentions(q, ['enthukondu', 'enthukond', 'karanam']);
+  if (wantsReason && scheme) {
+    const text = onRecord(scheme);
+    if (text) return { tag: 'ANSWER', schemeId: scheme.id, text };
   }
   if (wantsList || (wantsReason && !scheme)) {
     if (!ctx.member) return handoff('Choose a household member first.', 'ആദ്യം കുടുംബാംഗത്തെ തിരഞ്ഞെടുക്കുക.');
@@ -254,8 +350,8 @@ export function generateChatbotReply(queryRaw: string, ctx: ChatbotContext): Cha
     };
   }
 
-  // 7. Application status, this household only.
-  if (mentions(q, ['application', 'applications', 'status', 'payment', 'paid']) || q.includes('അപേക്ഷ')) {
+  // 9. Application status, this household only.
+  if (status || mentions(q, ['application', 'apeksha']) || q.includes('അപേക്ഷ')) {
     const apps = scheme ? ctx.applications.filter((a) => a.schemeId === scheme.id) : ctx.applications;
     if (apps.length === 0) return { tag: 'ANSWER', text: say('There is no application on record for this household.', 'ഈ കുടുംബത്തിന് രേഖയിൽ അപേക്ഷകളില്ല.') };
     return {
@@ -274,12 +370,13 @@ export function generateChatbotReply(queryRaw: string, ctx: ChatbotContext): Cha
     };
   }
 
-  // 8. What a scheme is, straight from the catalogue.
+  // 10. What a scheme is, straight from the catalogue.
   if (scheme) {
     const docs = (ctx.docsByScheme[scheme.id] ?? []).map((d) => docLabel(d, lang)).join(', ');
     const note = ml ? scheme.statusNoteMl : scheme.statusNote;
     return {
       tag: 'ANSWER',
+      schemeId: scheme.id,
       text: [
         ml ? scheme.nameMl : scheme.name,
         `${say('Benefit', 'ആനുകൂല്യം')}: ${ml ? scheme.benefitMl : scheme.benefit}`,
@@ -292,9 +389,11 @@ export function generateChatbotReply(queryRaw: string, ctx: ChatbotContext): Cha
     };
   }
 
-  // 9. Not in the records, so say so.
+  if (asks.length > 0) return handoff('Which scheme do you mean? For example: “documents for widow pension”.', 'ഏത് പദ്ധതിയെക്കുറിച്ചാണ്? ഉദാഹരണം: “വിധവാ പെൻഷന് എന്തൊക്കെ രേഖകൾ വേണം?”');
+
+  // 11. Not in the records, so say so.
   return handoff(
-    'I don’t have that in my records, and I won’t guess. Please contact your ASHA worker. I can help with schemes, documents, vaccine dates and application status.',
-    'ഇതിനെക്കുറിച്ച് എന്റെ രേഖകളിൽ വിവരമില്ല; ഞാൻ ഊഹിക്കില്ല. ദയവായി ആശാ പ്രവർത്തകയെ ബന്ധപ്പെടുക. പദ്ധതികൾ, രേഖകൾ, വാക്സിൻ തീയതി, അപേക്ഷയുടെ നില എന്നിവ ചോദിക്കാം.'
+    'I don’t have that in my records, and I won’t guess. Please contact your field officer. I can help with schemes, documents, vaccine dates and application status.',
+    'ഇതിനെക്കുറിച്ച് എന്റെ രേഖകളിൽ വിവരമില്ല; ഞാൻ ഊഹിക്കില്ല. ദയവായി ഫീൽഡ് ഓഫീസറെ ബന്ധപ്പെടുക. പദ്ധതികൾ, രേഖകൾ, വാക്സിൻ തീയതി, അപേക്ഷയുടെ നില എന്നിവ ചോദിക്കാം.'
   );
 }

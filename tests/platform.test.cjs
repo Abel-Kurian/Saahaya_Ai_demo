@@ -82,7 +82,9 @@ test('setup works once only', async () => {
 test('only the right role can create, reset or switch off an account', async () => {
   const { s, admin } = await ready();
   const make = (actor, role, username, extra = {}) => s.create(actor, { name: username, username, role, password: 'temp pass 42', ...extra });
-  const asha = (await make(admin, 'ASHA', 'asha1', { ward: 'Ward 4' })).account;
+  const asha = (await make(admin, 'ASHA', 'asha1', { ward: 'Ward 4', jobTitle: ' Anganwadi worker ' })).account;
+  assert.equal(asha.jobTitle, 'Anganwadi worker');
+  assert.equal((await make(admin, 'HI', 'hi1', { jobTitle: ' ' })).account.jobTitle, undefined);
   assert.equal(asha.mustChange, true);
   assert.equal((await make(admin, 'CITIZEN', 'fam0')).error, 'not_allowed');
   assert.equal((await make(asha, 'ADMIN', 'sneaky')).error, 'not_allowed');
@@ -277,4 +279,20 @@ test('a new device has schemes but no families; removing families keeps rules an
   assert.equal(after.households.length + after.members.length + after.reminders.length, 0);
   assert.equal(after.rules, data.rules);
   assert.match(after.auditLog[0].details, /^8 households/);
+});
+
+test('a citizen can sign up for a matched family only, never as staff, and guessing is locked', async () => {
+  const { s, state, admin } = await ready();
+  const me = { name: 'Rajan', username: 'rajan1', password: 'green boat 77', role: 'ADMIN' };
+  for (let i = 0; i < 4; i++) assert.equal((await s.signUp(me, undefined)).error, 'no_match');
+  assert.deepEqual(await s.signUp(me, undefined), { ok: false, error: 'locked', waitSeconds: 30 });
+  assert.equal((await s.signUp(me, 'hh_1')).error, 'locked');
+  state.clock += 31_000;
+  const { account } = await s.signUp(me, 'hh_1');
+  assert.deepEqual([account.role, account.householdId, account.mustChange], ['CITIZEN', 'hh_1', false]);
+  assert.equal((await s.signIn('rajan1', me.password)).ok, true);
+  assert.equal((await s.signUp(me, 'hh_1')).error, 'username_taken');
+  const officer = (await s.create(admin, { name: 'O', username: 'off1', role: 'ASHA', ward: 'Ward 4', password: 'temp pass 42' })).account;
+  await s.setDisabled(officer, account.id, true);
+  assert.equal((await s.signUp({ ...me, username: 'rajan2' }, 'hh_1')).error, 'disabled');
 });

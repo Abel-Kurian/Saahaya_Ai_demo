@@ -3,6 +3,7 @@ import React, { useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
 import { Avatar, Icon, IconName, Text, useWide } from './src/components/ui';
 import { SafeArea, SafeAreaRoot } from './src/components/SafeArea';
+import { useBack } from './src/platform/back';
 import { can, Permission } from './src/engine/permissions';
 import { ApplicationsScreen } from './src/screens/ApplicationsScreen';
 import { CareScreen } from './src/screens/CareScreen';
@@ -91,13 +92,16 @@ function Shell() {
   const [pageState, setPage] = useState<PageKey>(nav.tabs[0]);
   const [householdId, setHouseholdId] = useState<string | null>(null);
   const [memberId, setMemberId] = useState<string | null>(null);
+  /** Care and Applications show only this person when opened from their task. */
+  const [focus, setFocus] = useState<string>();
 
   // A page left over from another role falls back to this role's first page.
   const reachable = [...nav.tabs, ...nav.more];
   const page = reachable.includes(pageState) ? pageState : nav.tabs[0];
 
-  const go = (next: PageKey) => {
+  const go = (next: PageKey, member?: string) => {
     setPage(next);
+    setFocus(member);
     setHouseholdId(null);
   };
   const openMember = (hh: string, member?: string) => {
@@ -105,6 +109,9 @@ function Shell() {
     setMemberId(member ?? null);
     setPage(session.role === 'CITIZEN' ? 'family' : 'households');
   };
+
+  const inDetail = page === 'households' && householdId !== null;
+  useBack(inDetail || page !== nav.tabs[0], () => (inDetail ? setHouseholdId(null) : go(nav.tabs[0])));
 
   const needs = PAGES[page].needs;
   const render = () => {
@@ -123,9 +130,9 @@ function Shell() {
           <HouseholdDetail householdId={session.householdId} initialMemberId={memberId} onOpenApplications={() => go('applications')} />
         ) : null;
       case 'applications':
-        return <ApplicationsScreen onOpenHousehold={openMember} />;
+        return <ApplicationsScreen key={focus} memberId={focus} onOpenHousehold={openMember} />;
       case 'care':
-        return <CareScreen onOpenHousehold={can(session.role, 'household.view') ? openMember : undefined} />;
+        return <CareScreen key={focus} memberId={focus} onOpenHousehold={can(session.role, 'household.view') ? openMember : undefined} />;
       case 'assistant':
         return <ChatbotScreen />;
       case 'overview':
@@ -225,7 +232,7 @@ function SideProfile() {
         <Avatar name={session.name} size={34} />
         <View style={{ flex: 1 }}>
           <Text v="strong" style={{ fontSize: 14, lineHeight: 19 }} color="#FFFFFF" numberOfLines={1}>{session.name}</Text>
-          <Text v="small" style={{ fontSize: 12, lineHeight: 16 }} color="#B9CDC9">{pick(lang, ROLE_TEXT[session.role])}{session.ward ? `, ${session.ward}` : ''}</Text>
+          <Text v="small" style={{ fontSize: 12, lineHeight: 16 }} color="#B9CDC9">{session.jobTitle ?? pick(lang, ROLE_TEXT[session.role])}{session.ward ? `, ${session.ward}` : ''}</Text>
         </View>
         <Pressable onPress={signOut} accessibilityRole="button" accessibilityLabel={tr('Sign out', 'സൈൻ ഔട്ട്')} style={styles.iconButton}>
           <Icon name="log-out-outline" size={20} color="#B9CDC9" />

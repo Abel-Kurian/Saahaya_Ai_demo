@@ -7,6 +7,7 @@ import { eraseData, loadData, saveData, savedDataUnreadable } from '../storage/o
 import { Language } from '../types/models';
 import { todayISO } from '../utils/dates';
 import { LanguageContext } from '../utils/i18n';
+import { householdFromCode } from '../utils/qr';
 import { AppData, createEmptyData, createInitialData, refreshReminders, removeFamilies } from './appData';
 
 interface Store {
@@ -39,6 +40,8 @@ export interface Gate {
   onSignedIn: (account: Account) => void;
   /** Adds the sample families to a device that has none. */
   addSamples: () => void;
+  /** The family with this card code and phone number, if both are right. */
+  findFamily: (code: string, phone: string) => string | undefined;
   lang: Language;
   onLanguage: (l: Language) => void;
   /** Removes every account and every record from this device. */
@@ -130,7 +133,11 @@ export function AppStoreProvider({ children, loading, signedOut, toast }: Provid
         const clockOffset = Math.max(0, full.clockOffset + days);
         setFull(refreshReminders({ ...full, clockOffset }, todayISO(clockOffset)));
       },
-      loadSamples: () => setFull({ ...createInitialData(), session, language: full.language }),
+      loadSamples: () =>
+        setFull({
+          ...createInitialData(), session, language: full.language,
+          auditLog: [{ id: `aud_${Date.now().toString(36)}_samples`, actorRole: session.role, actorName: session.name, action: 'Loaded sample families', details: `Replaced ${full.households.length} households`, timestamp: new Date().toISOString() }, ...full.auditLog],
+        }),
       removeFamilies: () => setFull(removeFamilies(full, today)),
       notify,
     };
@@ -152,9 +159,13 @@ export function AppStoreProvider({ children, loading, signedOut, toast }: Provid
         signedOut({
           onSignedIn: (a) => {
             setTimedOut(false);
-            patch({ session: { accountId: a.id, role: a.role, name: a.name, ward: a.ward, householdId: a.householdId } });
+            patch({ session: { accountId: a.id, role: a.role, name: a.name, jobTitle: a.jobTitle, ward: a.ward, householdId: a.householdId } });
           },
           addSamples: () => setFull((d) => (d && d.households.length === 0 ? { ...createInitialData(), session: d.session, language: d.language } : d)),
+          findFamily: (code, phone) => {
+            const id = (householdFromCode(code) ?? code.trim()).toLowerCase();
+            return full.households.find((h) => h.id.toLowerCase() === id && h.phone !== '' && h.phone === phone.trim())?.id;
+          },
           lang: full.language,
           onLanguage: (language) => patch({ language }),
           eraseDevice: async () => {

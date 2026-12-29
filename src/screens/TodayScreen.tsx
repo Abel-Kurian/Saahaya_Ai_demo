@@ -1,6 +1,6 @@
 import React, { useMemo } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
-import { Badge, Card, Empty, Icon, IconName, PageHeader, Screen, Section, Stat, Stats, Text, useShowMore } from '../components/ui';
+import { Badge, Button, Card, Empty, Icon, IconName, PageHeader, Screen, Section, Stat, Stats, Text, useShowMore } from '../components/ui';
 import { allCareEvents, isOpen } from '../engine/careSchedule';
 import { docLabel } from '../engine/documents';
 import { buildVisitPlan, VisitTask } from '../engine/worklist';
@@ -19,7 +19,7 @@ const TASK_ICON: Record<VisitTask['kind'], IconName> = {
 
 interface Props {
   onOpenHousehold: (householdId: string, memberId?: string) => void;
-  onGo: (page: 'care' | 'applications' | 'households') => void;
+  onGo: (page: 'care' | 'applications' | 'grievances', memberId?: string) => void;
 }
 
 export function TodayScreen({ onOpenHousehold, onGo }: Props) {
@@ -58,7 +58,7 @@ export function TodayScreen({ onOpenHousehold, onGo }: Props) {
 
   return (
     <Screen>
-      <PageHeader title={tr('Visits for today', 'ഇന്നത്തെ സന്ദർശനങ്ങൾ')} subtitle={`${formatDate(today, lang)}, ${session.ward}`} />
+      <PageHeader title={tr('Visits for today', 'ഇന്നത്തെ സന്ദർശനങ്ങൾ')} subtitle={`${formatDate(today, lang)}, ${session.ward}`} action={<Button small kind="secondary" icon="flag-outline" label={tr('Grievances', 'പരാതികൾ')} onPress={() => onGo('grievances')} />} />
 
       <Stats>
         <Stat label={tr('Care that is late', 'വൈകിയ പരിചരണം')} value={care.filter((e) => e.level >= 2).length} tone={care.some((e) => e.level === 3) ? 'danger' : undefined} />
@@ -97,7 +97,7 @@ export function TodayScreen({ onOpenHousehold, onGo }: Props) {
               return (
                 <Pressable
                   key={task.id}
-                  onPress={() => (task.kind === 'care' ? onGo('care') : task.kind === 'apply' || task.kind === 'missing' ? onOpenHousehold(visit.household.id, task.member.id) : onGo('applications'))}
+                  onPress={() => (task.kind === 'care' ? onGo('care', task.member.id) : task.kind === 'apply' || task.kind === 'missing' ? onOpenHousehold(visit.household.id, task.member.id) : onGo('applications', task.member.id))}
                   accessibilityRole="button"
                   style={({ pressed }) => [styles.task, pressed && { backgroundColor: COLORS.sunken }]}
                 >

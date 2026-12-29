@@ -1,11 +1,11 @@
 import React, { useMemo, useState } from 'react';
 import { View } from 'react-native';
 import { NewAccountSheet } from '../components/AccountSheets';
-import { MemberForm } from '../components/HouseholdForm';
+import { HouseholdForm, MemberForm } from '../components/HouseholdForm';
 import { QrCode } from '../components/QrCode';
 import { SchemeRow } from '../components/SchemeCard';
 import { Platform } from 'react-native';
-import { Badge, Banner, Button, Card, Chips, Columns, Empty, Field, Icon, Input, PageHeader, Row, Screen, Section, Sheet, Text, YesNo } from '../components/ui';
+import { Badge, Banner, Button, Card, Chips, Empty, Field, Icon, Input, PageHeader, Row, Screen, Section, Sheet, Tabs, Text, YesNo } from '../components/ui';
 import { allCareEvents, isOpen } from '../engine/careSchedule';
 import { docLabel, HOLDABLE_DOCS } from '../engine/documents';
 import { evaluateMemberAllSchemes } from '../engine/eligibilityEngine';
@@ -33,8 +33,9 @@ export function HouseholdDetail({ householdId, initialMemberId, onBack, onOpenAp
   const household = data.households.find((h) => h.id === householdId);
   const people = useMemo(() => data.members.filter((m) => m.householdId === householdId), [data.members, householdId]);
   const [memberId, setMemberId] = useState(initialMemberId ?? people[0]?.id);
+  const [tab, setTab] = useState<'schemes' | 'details' | 'documents'>('schemes');
   const [showRest, setShowRest] = useState(false);
-  const [form, setForm] = useState<'add' | 'edit' | null>(null);
+  const [form, setForm] = useState<'add' | 'edit' | 'home' | null>(null);
   const [cardOpen, setCardOpen] = useState(false);
   const [signIn, setSignIn] = useState(false);
   const member = people.find((m) => m.id === memberId) ?? people[0];
@@ -81,19 +82,29 @@ export function HouseholdDetail({ householdId, initialMemberId, onBack, onOpenAp
       />
 
       <View style={{ marginBottom: 20 }}>
+        <Chips
+          label={tr('Household members', 'കുടുംബാംഗങ്ങൾ')}
+          options={people.map((m) => ({ value: m.id, label: m.name }))}
+          value={member.id}
+          onChange={setMemberId}
+        />
         <Row wrap gap={8}>
-          <Chips
-            label={tr('Household members', 'കുടുംബാംഗങ്ങൾ')}
-            options={people.map((m) => ({ value: m.id, label: m.name }))}
-            value={member.id}
-            onChange={setMemberId}
-          />
           {canEdit && <Button small kind="quiet" icon="person-add-outline" label={tr('Add member', 'അംഗത്തെ ചേർക്കുക')} onPress={() => setForm('add')} />}
           {allowed('accounts.manage') && <Button small kind="quiet" icon="key-outline" label={tr('Family sign-in', 'കുടുംബ സൈൻ ഇൻ')} onPress={() => setSignIn(true)} />}
         </Row>
       </View>
 
-      <Columns>
+      <Tabs
+        value={tab}
+        onChange={setTab}
+        options={[
+          { value: 'schemes', label: tr('Schemes', 'പദ്ധതികൾ') },
+          { value: 'details', label: tr('Details', 'വിവരങ്ങൾ') },
+          { value: 'documents', label: tr('Documents', 'രേഖകൾ') },
+        ]}
+      />
+
+      {tab === 'schemes' && (
         <View>
           {canEdit && missing.length > 0 && <MissingQuestions key={member.id} results={missing} member={member} household={household} />}
 
@@ -110,7 +121,7 @@ export function HouseholdDetail({ householdId, initialMemberId, onBack, onOpenAp
             {ready.length > 0 ? rows(ready) : <Empty icon="document-outline" title={tr('No scheme matches yet', 'പൊരുത്തപ്പെടുന്ന പദ്ധതിയില്ല')} note={missing.length > 0 ? tr('Answer the questions to check more.', 'കൂടുതൽ നോക്കാൻ ചോദ്യങ്ങൾക്ക് ഉത്തരം നൽകുക.') : undefined} />}
           </Section>
 
-          {!canEdit && missing.length > 0 && <Section title={tr('More details needed', 'കൂടുതൽ വിവരം വേണം')} note={tr('Your ASHA worker will ask about these.', 'ആശാ പ്രവർത്തക ചോദിക്കും.')}>{rows(missing)}</Section>}
+          {!canEdit && missing.length > 0 && <Section title={tr('More details needed', 'കൂടുതൽ വിവരം വേണം')} note={tr('Your field officer will ask about these.', 'ഫീൽഡ് ഓഫീസർ ചോദിക്കും.')}>{rows(missing)}</Section>}
           {closed.length > 0 && <Section title={tr('Meets the rules, but not open now', 'ചട്ടം പാലിക്കുന്നു, ഇപ്പോൾ തുറന്നിട്ടില്ല')}>{rows(closed)}</Section>}
           {rest.length > 0 && (
             <View style={{ marginBottom: 24 }}>
@@ -119,15 +130,18 @@ export function HouseholdDetail({ householdId, initialMemberId, onBack, onOpenAp
             </View>
           )}
         </View>
-
+      )}
+      {tab === 'details' && (
         <View>
-          <Facts member={member} household={household} onEdit={canEdit ? () => setForm('edit') : undefined} />
-          <Documents member={member} editable={canEdit} />
+          <Facts member={member} household={household} onEdit={canEdit ? () => setForm('edit') : undefined} onEditHome={canEdit ? () => setForm('home') : undefined} />
+          <Text v="small">{tr(`Consent given ${formatDate(household.consentDate)}.`, `സമ്മതം നൽകിയത് ${formatDate(household.consentDate, 'ml')}.`)}</Text>
         </View>
-      </Columns>
+      )}
+      {tab === 'documents' && <Documents member={member} editable={canEdit} />}
 
       {form === 'add' && <MemberForm householdId={household.id} onClose={() => setForm(null)} onSaved={setMemberId} />}
       {form === 'edit' && <MemberForm householdId={household.id} member={member} onClose={() => setForm(null)} />}
+      {form === 'home' && <HouseholdForm household={household} onClose={() => setForm(null)} />}
       {signIn && <NewAccountSheet household={household} onClose={() => setSignIn(false)} />}
       {cardOpen && (
         <CardSheet
@@ -138,7 +152,6 @@ export function HouseholdDetail({ householdId, initialMemberId, onBack, onOpenAp
           onClose={() => setCardOpen(false)}
         />
       )}
-      <Text v="small">{tr(`Consent given ${formatDate(household.consentDate)}.`, `സമ്മതം നൽകിയത് ${formatDate(household.consentDate, 'ml')}.`)}</Text>
     </Screen>
   );
 }
@@ -197,7 +210,7 @@ function MissingQuestions({ results, member, household }: { results: Eligibility
   );
 }
 
-function Facts({ member: m, household: h, onEdit }: { member: Member; household: Household; onEdit?: () => void }) {
+function Facts({ member: m, household: h, onEdit, onEditHome }: { member: Member; household: Household; onEdit?: () => void; onEditHome?: () => void }) {
   const { today } = useStore();
   const { lang, tr } = useLanguage();
   const age = ageInYears(m.dob, today);
@@ -235,7 +248,10 @@ function Facts({ member: m, household: h, onEdit }: { member: Member; household:
       <Card>
         {list(facts)}
         <View style={{ height: 1, backgroundColor: COLORS.line, marginVertical: 10 }} />
-        <Text v="strong" style={{ fontSize: 14, marginBottom: 2 }}>{tr('Household', 'കുടുംബം')}</Text>
+        <Row>
+          <Text v="strong" style={{ flex: 1, fontSize: 14 }}>{tr('Household', 'കുടുംബം')}</Text>
+          {onEditHome && <Button small kind="quiet" icon="create-outline" label={tr('Edit', 'തിരുത്തുക')} onPress={onEditHome} />}
+        </Row>
         {list(home)}
       </Card>
     </Section>
@@ -310,7 +326,7 @@ function CardSheet({ onClose, ...card }: { household: Household; member: Member;
       </View>
       <Row gap={16} style={{ marginTop: 16 }}>
         <QrCode text={cardCode(card.household.id)} />
-        <Text v="small" style={{ flex: 1 }}>{tr(`Printed on the card so an ASHA worker can open this household quickly. It holds only the code ${card.household.id}, no personal details.`, `ആശാ പ്രവർത്തകയ്ക്ക് ഈ കുടുംബം വേഗം തുറക്കാൻ കാർഡിൽ അച്ചടിക്കുന്നു. ${card.household.id} എന്ന കോഡ് മാത്രം; വ്യക്തിവിവരങ്ങളില്ല.`)}</Text>
+        <Text v="small" style={{ flex: 1 }}>{tr(`Printed on the card so a field officer can open this household quickly. It holds only the code ${card.household.id}, no personal details.`, `ഫീൽഡ് ഓഫീസർക്ക് ഈ കുടുംബം വേഗം തുറക്കാൻ കാർഡിൽ അച്ചടിക്കുന്നു. ${card.household.id} എന്ന കോഡ് മാത്രം; വ്യക്തിവിവരങ്ങളില്ല.`)}</Text>
       </Row>
     </Sheet>
   );

@@ -39,7 +39,8 @@ export function NewAccountSheet({ household, onClose }: { household?: Household;
   const [name, setName] = useState(household?.headName ?? '');
   const [username, setUsername] = useState('');
   const [role, setRole] = useState<UserRole>(household ? 'CITIZEN' : 'ASHA');
-  const [ward, setWard] = useState('Ward 4');
+  const [jobTitle, setJobTitle] = useState('');
+  const [ward, setWard] = useState('');
   const [error, setError] = useState<AuthError | null>(null);
   const [made, setMade] = useState<{ username: string; password: string } | null>(null);
   const [busy, setBusy] = useState(false);
@@ -47,7 +48,7 @@ export function NewAccountSheet({ household, onClose }: { household?: Household;
   const submit = async () => {
     setBusy(true);
     const password = accounts!.temporaryPassword();
-    const result = await accounts!.create(actor, { name, username, role, ward, householdId: household?.id, password });
+    const result = await accounts!.create(actor, { name, username, role, jobTitle, ward: `Ward ${Number(ward)}`, householdId: household?.id, password });
     setBusy(false);
     if (!result.ok) return setError(result.error);
     run((d, t) => logAccountEvent(d, t, 'Account created', `${result.account.username}, ${ROLE_TEXT[role][0]}`));
@@ -59,17 +60,18 @@ export function NewAccountSheet({ household, onClose }: { household?: Household;
       visible
       onClose={onClose}
       title={household ? tr('Sign-in for this family', 'ഈ കുടുംബത്തിനുള്ള സൈൻ ഇൻ') : tr('Add account', 'അക്കൗണ്ട് ചേർക്കുക')}
-      footer={made ? <Button grow label={tr('Done', 'പൂർത്തിയായി')} onPress={onClose} /> : <Button grow disabled={busy || !name.trim() || !username} label={busy ? tr('Creating', 'ഉണ്ടാക്കുന്നു') : tr('Create account', 'അക്കൗണ്ട് ഉണ്ടാക്കുക')} onPress={submit} />}
+      footer={made ? <Button grow label={tr('Done', 'പൂർത്തിയായി')} onPress={onClose} /> : <Button grow disabled={busy || !name.trim() || !username || (role === 'ASHA' && !(Number(ward) > 0))} label={busy ? tr('Creating', 'ഉണ്ടാക്കുന്നു') : tr('Create account', 'അക്കൗണ്ട് ഉണ്ടാക്കുക')} onPress={submit} />}
     >
       {made ? <PasswordOnce {...made} /> : (
         <>
           {error && <Banner tone="danger">{authMessage(error, tr)}</Banner>}
           {!household && (
-            <Field label={tr('Account type', 'അക്കൗണ്ട് തരം')} hint={tr('This decides what they see after signing in. Families get theirs from the ASHA worker.', 'സൈൻ ഇൻ ചെയ്ത ശേഷം കാണുന്നത് ഇതനുസരിച്ചാണ്. കുടുംബങ്ങൾക്ക് ആശാ പ്രവർത്തക നൽകും.')}>
+            <Field label={tr('Account type', 'അക്കൗണ്ട് തരം')} hint={tr('This decides what they see after signing in. Families get theirs from the field officer.', 'സൈൻ ഇൻ ചെയ്ത ശേഷം കാണുന്നത് ഇതനുസരിച്ചാണ്. കുടുംബങ്ങൾക്ക് ഫീൽഡ് ഓഫീസർ നൽകും.')}>
               <Chips options={(['ASHA', 'HI', 'ADMIN'] as UserRole[]).map((r) => ({ value: r, label: pick(lang, ROLE_TEXT[r]) }))} value={role} onChange={setRole} />
             </Field>
           )}
-          {role === 'ASHA' && <Field label={tr('Ward', 'വാർഡ്')}><Chips options={['Ward 4', 'Ward 5'].map((w) => ({ value: w, label: w }))} value={ward} onChange={setWard} /></Field>}
+          {!household && <Field label={tr('Job title (optional)', 'തസ്തിക (നിർബന്ധമില്ല)')} hint={tr('For example: Anganwadi worker. It does not change what they can see.', 'ഉദാ: അങ്കണവാടി വർക്കർ. കാണാവുന്ന വിവരങ്ങൾ ഇതനുസരിച്ച് മാറില്ല.')}><Input label={tr('Job title', 'തസ്തിക')} maxLength={40} value={jobTitle} onChange={setJobTitle} /></Field>}
+          {role === 'ASHA' && <Field label={tr('Ward number', 'വാർഡ് നമ്പർ')} hint={tr('They see only the families in this ward.', 'ഈ വാർഡിലെ കുടുംബങ്ങളെ മാത്രം കാണാം.')}><Input label={tr('Ward number', 'വാർഡ് നമ്പർ')} keyboard="numeric" maxLength={3} value={ward} onChange={(v) => setWard(v.replace(/\D/g, ''))} /></Field>}
           <Field label={tr('Name', 'പേര്')}><Input label={tr('Name', 'പേര്')} value={name} onChange={setName} /></Field>
           <Field label={tr('Username', 'യൂസർനെയിം')} hint={tr('English letters or numbers, no spaces.', 'ഇംഗ്ലീഷ് അക്ഷരങ്ങളോ അക്കങ്ങളോ, ഇടവിടാതെ.')}><Input username label={tr('Username', 'യൂസർനെയിം')} value={username} onChange={setUsername} /></Field>
         </>
@@ -114,7 +116,7 @@ export function AccountList({ onlyHouseholdIds }: { onlyHouseholdIds?: string[] 
             <Row key={a.id} wrap style={[{ padding: 14 }, i > 0 && { borderTopWidth: 1, borderTopColor: COLORS.line }]}>
               <View style={{ flexGrow: 1, flexBasis: 180 }}>
                 <Text v="strong">{a.name}</Text>
-                <Text v="small">{a.username}, {pick(lang, ROLE_TEXT[a.role])}{a.ward ? `, ${a.ward}` : ''}</Text>
+                <Text v="small">{a.username}, {pick(lang, ROLE_TEXT[a.role])}{a.jobTitle ? ` (${a.jobTitle})` : ''}{a.ward ? `, ${a.ward}` : ''}</Text>
               </View>
               {a.disabled ? <Badge label={tr('Off', 'നിർത്തി')} /> : a.mustChange && <Badge tone="info" label={tr('Not used yet', 'ഉപയോഗിച്ചിട്ടില്ല')} />}
               <Button small kind="quiet" label={tr('New password', 'പുതിയ പാസ്‌വേഡ്')} onPress={() => setAsking(a)} />

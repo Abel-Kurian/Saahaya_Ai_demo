@@ -25,7 +25,7 @@ export function SettingsScreen({ links, onGo }: Props) {
 
   return (
     <Screen narrow>
-      <PageHeader title={tr('Settings', 'ക്രമീകരണങ്ങൾ')} subtitle={`${session.name}, ${pick(lang, ROLE_TEXT[session.role])}`} action={<Button kind="secondary" icon="log-out-outline" label={tr('Sign out', 'സൈൻ ഔട്ട്')} onPress={signOut} />} />
+      <PageHeader title={tr('Settings', 'ക്രമീകരണങ്ങൾ')} subtitle={`${session.name}, ${session.jobTitle ?? pick(lang, ROLE_TEXT[session.role])}`} action={<Button kind="secondary" icon="log-out-outline" label={tr('Sign out', 'സൈൻ ഔട്ട്')} onPress={signOut} />} />
 
       {links.length > 0 && (
         <Card flush>
@@ -49,12 +49,12 @@ export function SettingsScreen({ links, onGo }: Props) {
       </Section>
 
       {writes && (
-        <Section title={tr('Working offline', 'ഓഫ്‌ലൈൻ')} note={tr('Records are saved on this device. Sending them to a server is only simulated for now.', 'വിവരങ്ങൾ ഈ ഉപകരണത്തിൽ സേവ് ചെയ്യുന്നു. സെർവറിലേക്ക് അയയ്ക്കുന്നത് ഇപ്പോൾ ഡെമോ മാത്രമാണ്.')}>
+        <Section title={tr('Working offline (demo)', 'ഓഫ്‌ലൈൻ (ഡെമോ)')} note={tr('Records are saved on this device. Sending them to a server is only simulated for now.', 'വിവരങ്ങൾ ഈ ഉപകരണത്തിൽ സേവ് ചെയ്യുന്നു. സെർവറിലേക്ക് അയയ്ക്കുന്നത് ഇപ്പോൾ ഡെമോ മാത്രമാണ്.')}>
           <Card>
             <Row wrap style={{ justifyContent: 'space-between' }}>
               <View style={{ flexShrink: 1 }}>
                 <Text v="strong">{data.isOnline ? tr('Online', 'ഓൺലൈൻ') : tr('Offline', 'ഓഫ്‌ലൈൻ')}</Text>
-                <Text v="small">{data.outbox.length === 0 ? tr('Nothing waiting to be sent', 'അയയ്ക്കാൻ ഒന്നുമില്ല') : tr(`${data.outbox.length} changes waiting`, `${data.outbox.length} മാറ്റങ്ങൾ ബാക്കി`)}</Text>
+                <Text v="small">{data.outbox.length === 0 ? tr('Saved on this device only. There is no server yet.', 'ഈ ഉപകരണത്തിൽ മാത്രം സേവ് ചെയ്തു. സെർവർ ഇതുവരെയില്ല.') : tr(`${data.outbox.length} changes waiting`, `${data.outbox.length} മാറ്റങ്ങൾ ബാക്കി`)}</Text>
               </View>
               <Row>
                 <Button small kind="secondary" label={data.isOnline ? tr('Go offline', 'ഓഫ്‌ലൈൻ ആകുക') : tr('Go online', 'ഓൺലൈൻ ആകുക')} onPress={toggleOnline} />
@@ -69,14 +69,14 @@ export function SettingsScreen({ links, onGo }: Props) {
       {allowed('audit.view') && <ModelCard />}
 
       {allowed('audit.view') && (
-        <Section title="Audit log" note="Every change, newest first">
+        <Section title={tr('Audit log', 'മാറ്റങ്ങളുടെ രേഖ')} note={tr('Every change, newest first', 'എല്ലാ മാറ്റങ്ങളും, പുതിയത് ആദ്യം')}>
           <Card flush>
-            {data.auditLog.length === 0 && <Text v="small" style={{ padding: 16 }}>No changes yet.</Text>}
+            {data.auditLog.length === 0 && <Text v="small" style={{ padding: 16 }}>{tr('No changes yet.', 'മാറ്റങ്ങളില്ല.')}</Text>}
             {data.auditLog.slice(0, 15).map((a, i) => (
               <View key={a.id} style={[{ padding: 14 }, i > 0 && styles.line]}>
                 <Text v="strong" style={{ fontSize: 14 }}>{a.action}</Text>
                 <Text style={{ fontSize: 14 }}>{a.details}</Text>
-                <Text v="small">{a.actorName ?? pick('en', ROLE_TEXT[a.actorRole])}, {new Date(a.timestamp).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })}</Text>
+                <Text v="small">{a.actorName ?? pick(lang, ROLE_TEXT[a.actorRole])}, {new Date(a.timestamp).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })}</Text>
               </View>
             ))}
           </Card>
@@ -144,27 +144,33 @@ export function SettingsScreen({ links, onGo }: Props) {
 
 /** What the ranking model can and cannot claim. */
 function ModelCard() {
+  const { tr } = useLanguage();
+  const [open, setOpen] = useState(false);
   const m = getHybridModelMetadata();
   const w = m.ensembleWeights;
   const rows: [string, ModelMetrics, boolean?][] = [
-    ['Rules order (no model)', m.metrics.rulesOrder],
+    [tr('Rules order (no model)', 'ചട്ടക്രമം (മോഡൽ ഇല്ലാതെ)'), m.metrics.rulesOrder],
     ['Random forest', m.metrics.randomForest],
     ['Gradient boosting', m.metrics.gradientBoosting],
     ['Neural network', m.metrics.neuralNetwork],
-    ['Ensemble (in use)', m.metrics.ensemble, true],
-    ['Best possible on this data', m.metrics.ceiling],
+    [tr('Ensemble (in use)', 'Ensemble (ഉപയോഗത്തിൽ)'), m.metrics.ensemble, true],
+    [tr('Best possible on this data', 'ഈ ഡാറ്റയിൽ സാധ്യമായ മികച്ചത്'), m.metrics.ceiling],
   ];
   const cell = { flex: 1, textAlign: 'right' as const, fontSize: 14, fontVariant: ['tabular-nums' as const] };
   return (
-    <Section title="Scheme ranking model" note={`${m.modelName}. Orders schemes that already passed the rules.`}>
-      <Card>
+    <Section title={tr('Scheme ranking model', 'പദ്ധതി ക്രമീകരണ മോഡൽ')}
+      note={tr('Orders schemes that already passed the rules.', 'ചട്ടം പാലിച്ച പദ്ധതികളെ ക്രമീകരിക്കുന്നു.')}
+      action={<Button small kind="quiet" label={open ? tr('Hide', 'മറയ്ക്കുക') : tr('Test results', 'പരിശോധനാ ഫലം')} onPress={() => setOpen(!open)} />}
+    >
+      {open && <Card>
+        <Text v="strong">{m.modelName}</Text>
         <Text style={{ marginBottom: 12 }}>
-          Trained and tested on invented families, so these figures show that the method works, not how it will do in a real ward. Retrain on consented pilot data before relying on it.
+          {tr('Trained and tested on invented families, so these figures show that the method works, not how it will do in a real ward. Retrain on consented pilot data before relying on it.', 'സാങ്കൽപ്പിക കുടുംബങ്ങളിലാണ് പരിശീലനവും പരിശോധനയും. രീതി പ്രവർത്തിക്കുന്നു എന്ന് മാത്രമേ ഈ കണക്കുകൾ കാണിക്കൂ; യഥാർത്ഥ വാർഡിലെ ഫലമല്ല.')}
         </Text>
         <Row>
-          <Text v="small" style={{ flex: 2.2 }}>Tested on {m.data.testPeople.toLocaleString('en-IN')} unseen people</Text>
-          <Text v="small" style={{ flex: 1, textAlign: 'right' }}>First pick right</Text>
-          <Text v="small" style={{ flex: 1, textAlign: 'right' }}>Top 3 quality</Text>
+          <Text v="small" style={{ flex: 2.2 }}>{tr(`Tested on ${m.data.testPeople.toLocaleString('en-IN')} unseen people`, `പരിശോധിച്ചത് ${m.data.testPeople.toLocaleString('en-IN')} പേരിൽ`)}</Text>
+          <Text v="small" style={{ flex: 1, textAlign: 'right' }}>{tr('First pick right', 'ആദ്യത്തേത് ശരി')}</Text>
+          <Text v="small" style={{ flex: 1, textAlign: 'right' }}>{tr('Top 3 quality', 'ആദ്യ 3 നിലവാരം')}</Text>
         </Row>
         {rows.map(([label, x, strong]) => (
           <Row key={label} style={[styles.line, { paddingVertical: 8 }]}>
@@ -176,7 +182,7 @@ function ModelCard() {
         <Text v="small" style={{ marginTop: 10 }}>
           Gain in top 3 quality over the rules order: {m.ensembleVsRules.ndcg3Gain.toFixed(3)} (95% interval {m.ensembleVsRules.low.toFixed(3)} to {m.ensembleVsRules.high.toFixed(3)}). Weights chosen on a separate tuning group: boosting {w.gb}, neural network {w.nn}, forest {w.rf}. Caste is not an input to the model.
         </Text>
-      </Card>
+      </Card>}
     </Section>
   );
 }

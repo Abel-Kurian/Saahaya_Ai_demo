@@ -7,7 +7,7 @@ const eng = require(B + 'engine/eligibilityEngine.js');
 const care = require(B + 'engine/careSchedule.js');
 const { DOC, documentState } = require(B + 'engine/documents.js');
 const { parseCertificate, certificateWarnings, namesMatch } = require(B + 'engine/certificateParser.js');
-const { generateChatbotReply } = require(B + 'engine/chatbotEngine.js');
+const { generateChatbotReply, grievanceCategory } = require(B + 'engine/chatbotEngine.js');
 const { getHybridModelMetadata } = require(B + 'engine/mlRanker.js');
 const { scopeData, can } = require(B + 'engine/permissions.js');
 const { buildVisitPlan, allMatches } = require(B + 'engine/worklist.js');
@@ -317,7 +317,7 @@ function chat(text, memberId = 'mem_001', language = 'en') {
     language, schemes: d.schemes, household: scoped.households[0], householdMembers: scoped.members, member,
     results: Object.values(check(d, member)),
     docsByScheme: Object.fromEntries(d.schemes.map((s) => [s.id, eng.activeRuleFor(s.id, d.rules, TODAY).docs])),
-    events: care.allCareEvents(scoped, TODAY), applications: scoped.applications,
+    events: care.allCareEvents(scoped, TODAY), applications: scoped.applications, lastSchemeId: chat.last,
   });
 }
 
@@ -371,4 +371,45 @@ test('dates: age and month arithmetic at the edges', () => {
   assert.equal(ageInYears('2000-02-29', '2026-02-28'), 25);
   assert.equal(addMonths('2026-01-31', 1), '2026-02-28');
   assert.equal(ageInYears('2030-01-01', TODAY), -1);
+});
+
+test('assistant complaints are filed under the closest heading', () => {
+  assert.equal(grievanceCategory('my pension application was rejected'), 'Rejected Application');
+  assert.equal(grievanceCategory('wrong date of birth on the record'), 'Wrong Data');
+  assert.equal(grievanceCategory('I have not received the money'), 'Missing Benefit');
+  assert.equal(grievanceCategory('scholarship is late'), 'Delay');
+});
+
+test('a vaccine keeps the day it was really given, and never a future one', () => {
+  const d = start();
+  const event = care.allCareEvents(d, TODAY).find((e) => e.kind === 'vaccine' && care.isOpen(e));
+  const dose = (x) => person(x, event.memberId).doses.find((v) => v.doseId === event.id.split(':')[2]);
+  assert.equal(dose(act.completeCare(d, TODAY, event, addDays(TODAY, -3))).givenOn, addDays(TODAY, -3));
+  assert.equal(act.completeCare(d, TODAY, event, addDays(TODAY, 1)), d);
+});
+
+test('assistant: everyday questions find the right scheme, in English, Malayalam and Manglish', () => {
+  for (const [q, id] of [
+    ['money for pregnant women', 'pmmvy'], ['is there any pension for old people', 'ignoaps'], ['help for building a house', 'life_mission'], ['hospital bills help', 'kasp_pmjay'],
+    ['വിധവാ പെൻഷൻ എത്ര കിട്ടും', 'widow_pension'], ['ഗർഭിണികൾക്ക് എന്ത് സഹായം', 'pmmvy'], ['കർഷകർക്ക് പദ്ധതി ഉണ്ടോ', 'pm_kisan'],
+    ['vidhava pension ethra kittum', 'widow_pension'], ['veedu vekkan sahayam', 'life_mission'], ['my husband passed away', 'widow_pension'], ['my father cannot walk', 'disability_pension'],
+  ]) assert.equal(chat(q).schemeId, id, q);
+  for (const q of ['hi', 'നമസ്കാരം', 'thank you', 'what schemes can I get', 'enikku enthokke kittum']) assert.equal(chat(q).tag, 'ANSWER', q);
+  assert.match(chat('any pension?').text, /Disability Pension/);
+  assert.match(chat('അമ്മയ്ക്ക് 65 വയസ്സായി പെൻഷൻ കിട്ടുമോ').text, new RegExp(person(start(), 'mem_001')?.name ?? 'Lakshmi'));
+  assert.equal(chat('nenju vedana').tag, 'EMERGENCY');
+  assert.equal(chat('panikku marunnu').tag, 'REFUSED');
+});
+
+test('assistant: a follow-up question stays on the same scheme', () => {
+  assert.equal(chat('what documents?').tag, 'HANDOFF');
+  chat.last = 'widow_pension';
+  try {
+    assert.match(chat('what documents?').text, /^Widow Pension\nDocuments: Death certificate/);
+    assert.match(chat('how much will I get').text, /2,000/);
+    assert.match(chat('ആർക്കൊക്കെ കിട്ടും').text, /സ്ത്രീ/);
+    assert.equal(chat('documents for LIFE mission').schemeId, 'life_mission');
+  } finally {
+    delete chat.last;
+  }
 });

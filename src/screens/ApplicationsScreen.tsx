@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Image, Pressable, StyleSheet, View } from 'react-native';
-import { Badge, Banner, Button, Card, Check, Chips, Empty, Field, Icon, Input, PageHeader, Row, Screen, Sheet, Tabs, Text, useWide } from '../components/ui';
+import { Badge, Banner, Button, Card, Check, Chips, Empty, Field, Icon, Input, PageHeader, Row, Screen, SearchChips, Sheet, Tabs, Text, useWide } from '../components/ui';
 import { certificateSamples } from '../data/seedData';
 import { certificateWarnings, parseCertificate } from '../engine/certificateParser';
 import { docLabel } from '../engine/documents';
@@ -16,21 +16,24 @@ import { pick, STAGE_TEXT, useLanguage } from '../utils/i18n';
 
 type Filter = 'active' | 'action' | 'paid';
 
-export function ApplicationsScreen({ onOpenHousehold }: { onOpenHousehold: (householdId: string, memberId?: string) => void }) {
+export function ApplicationsScreen({ memberId, onOpenHousehold }: { memberId?: string; onOpenHousehold: (householdId: string, memberId?: string) => void }) {
   const { data, today, allowed } = useStore();
   const { tr } = useLanguage();
   const [filter, setFilter] = useState<Filter>('active');
   const [scanFor, setScanFor] = useState<string | null>(null);
   const editable = allowed('application.update');
+  const [only, setOnly] = useState(memberId);
+  const person = data.members.find((m) => m.id === only);
+  const applications = person ? data.applications.filter((a) => a.memberId === person.id) : data.applications;
 
   const needsAction = (a: Application) => {
     const h = applicationHealth(a, data, today);
     return a.status !== 'paid' && (h.stuck || h.missingDocs.length > 0 || h.expiredDocs.length > 0);
   };
   const groups: Record<Filter, Application[]> = {
-    active: data.applications.filter((a) => a.status !== 'paid'),
-    action: data.applications.filter(needsAction),
-    paid: data.applications.filter((a) => a.status === 'paid'),
+    active: applications.filter((a) => a.status !== 'paid'),
+    action: applications.filter(needsAction),
+    paid: applications.filter((a) => a.status === 'paid'),
   };
 
   return (
@@ -38,8 +41,14 @@ export function ApplicationsScreen({ onOpenHousehold }: { onOpenHousehold: (hous
       <PageHeader
         title={tr('Applications', 'അപേക്ഷകൾ')}
         subtitle={tr('From recommendation to money received', 'ശുപാർശ മുതൽ തുക ലഭിക്കും വരെ')}
-        action={editable && data.members.length > 0 ? <Button kind="secondary" icon="scan-outline" label={tr('Read a certificate', 'സർട്ടിഫിക്കറ്റ് വായിക്കുക')} onPress={() => setScanFor(data.members[0].id)} /> : undefined}
+        action={editable && data.members.length > 0 ? <Button kind="secondary" icon="scan-outline" label={tr('Read a certificate', 'സർട്ടിഫിക്കറ്റ് വായിക്കുക')} onPress={() => setScanFor(only ?? '')} /> : undefined}
       />
+      {person && (
+        <Row style={{ marginBottom: 14 }}>
+          <Text v="strong" style={{ flex: 1 }}>{tr(`Only ${person.name}`, `${person.name} മാത്രം`)}</Text>
+          <Button small kind="secondary" label={tr('Show everyone', 'എല്ലാവരെയും കാണിക്കുക')} onPress={() => setOnly(undefined)} />
+        </Row>
+      )}
       <Tabs<Filter>
         value={filter}
         onChange={setFilter}
@@ -53,7 +62,7 @@ export function ApplicationsScreen({ onOpenHousehold }: { onOpenHousehold: (hous
       {groups[filter].map((a) => (
         <ApplicationCard key={a.id} app={a} editable={editable} onOpen={() => onOpenHousehold(a.householdId, a.memberId)} onScan={() => setScanFor(a.memberId)} />
       ))}
-      {scanFor && <ScanSheet memberId={scanFor} onClose={() => setScanFor(null)} />}
+      {scanFor !== null && <ScanSheet memberId={scanFor} onClose={() => setScanFor(null)} />}
     </Screen>
   );
 }
@@ -140,9 +149,9 @@ function ScanSheet({ memberId: initial, onClose }: { memberId: string; onClose: 
   const [photo, setPhoto] = useState<string | null>(null);
   const [note, setNote] = useState('');
   const [reading, setReading] = useState(false);
-  const member = data.members.find((m) => m.id === memberId)!;
+  const member = data.members.find((m) => m.id === memberId);
   const parsed = parseCertificate(text);
-  const warnings = text.trim() ? certificateWarnings(parsed, member, today) : [];
+  const warnings = text.trim() && member ? certificateWarnings(parsed, member, today) : [];
   const update = (value: string, id?: string) => {
     setText(value);
     setSample(id);
@@ -182,9 +191,9 @@ function ScanSheet({ memberId: initial, onClose }: { memberId: string; onClose: 
         <Button
           grow
           label={tr('Save to record', 'രേഖയിൽ ചേർക്കുക')}
-          disabled={!confirmed || !parsed.docType}
+          disabled={!confirmed || !parsed.docType || !member}
           onPress={() => {
-            run((d, t) => applyCertificate(d, t, memberId, parsed), tr(`${parsed.docType} saved for ${member.name}`, `${member.name} – ${docLabel(parsed.docType!, 'ml')} ചേർത്തു`));
+            run((d, t) => applyCertificate(d, t, memberId, parsed), tr(`${parsed.docType} saved for ${member?.name}`, `${member?.name} – ${docLabel(parsed.docType!, 'ml')} ചേർത്തു`));
             onClose();
           }}
         />
@@ -201,7 +210,7 @@ function ScanSheet({ memberId: initial, onClose }: { memberId: string; onClose: 
       {reading && <Banner>{tr('Reading the photo', 'ഫോട്ടോ വായിക്കുന്നു')}</Banner>}
       {!!note && <Banner tone="warning">{note}</Banner>}
       <Field label={tr('Whose certificate?', 'ആരുടെ സർട്ടിഫിക്കറ്റ്?')}>
-        <Chips options={data.members.map((m) => ({ value: m.id, label: m.name }))} value={memberId} onChange={(id) => { setMemberId(id); setConfirmed(false); }} />
+        <SearchChips label={tr('Find a person', 'ആളെ തിരയുക')} options={data.members.map((m) => ({ value: m.id, label: m.name }))} value={memberId} onChange={(id) => { setMemberId(id); setConfirmed(false); }} />
       </Field>
       <Field label={tr('Or try a sample', 'അല്ലെങ്കിൽ സാമ്പിൾ')}>
         <Chips options={samples.map((s) => ({ value: s.id, label: s[lang] }))} value={sample} onChange={(id) => update(samples.find((s) => s.id === id)!.text, id)} />
@@ -221,9 +230,9 @@ function ScanSheet({ memberId: initial, onClose }: { memberId: string; onClose: 
         </View>
       )}
       {warnings.includes('unknown') && <Banner tone="danger">{tr('This doesn’t look like a certificate the app knows, so it can’t be saved.', 'ഈ സർട്ടിഫിക്കറ്റ് തിരിച്ചറിയാനായില്ല. സേവ് ചെയ്യാനാവില്ല.')}</Banner>}
-      {warnings.includes('name') && <Banner tone="danger">{tr(`The name “${parsed.name}” does not match ${member.name}. Check you have the right person.`, `“${parsed.name}” എന്ന പേര് ${member.name} എന്നതുമായി യോജിക്കുന്നില്ല. ആളെ ഉറപ്പാക്കുക.`)}</Banner>}
+      {warnings.includes('name') && <Banner tone="danger">{tr(`The name “${parsed.name}” does not match ${member?.name}. Check you have the right person.`, `“${parsed.name}” എന്ന പേര് ${member?.name} എന്നതുമായി യോജിക്കുന്നില്ല. ആളെ ഉറപ്പാക്കുക.`)}</Banner>}
       {warnings.includes('expired') && <Banner tone="warning">{tr('This certificate has expired. It can be recorded, but a new one is needed to apply.', 'കാലാവധി കഴിഞ്ഞു. അപേക്ഷിക്കാൻ പുതിയത് വേണം.')}</Banner>}
-      {parsed.docType && <Check checked={confirmed} onChange={setConfirmed} label={tr(`I checked these against the paper, and they belong to ${member.name}`, `ഞാൻ രേഖയുമായി ഒത്തുനോക്കി, ഇത് ${member.name}-ന്റേതാണ്`)} />}
+      {member && parsed.docType && <Check checked={confirmed} onChange={setConfirmed} label={tr(`I checked these against the paper, and they belong to ${member.name}`, `ഞാൻ രേഖയുമായി ഒത്തുനോക്കി, ഇത് ${member.name}-ന്റേതാണ്`)} />}
     </Sheet>
   );
 }

@@ -1,6 +1,6 @@
 # Sahaaya AI
 
-Welfare scheme matching and health reminders for households in Kerala, through the ASHA worker.
+Welfare scheme matching and health reminders for households in Kerala, through the field officer.
 
 React Native (Expo SDK 58, TypeScript) prototype for the S7 B.Tech CSE Project Phase I at Toc H Institute of Science & Technology, Arakkunnam. All families in the app are invented.
 
@@ -15,7 +15,7 @@ npm start          # on a phone with Expo Go, same Wi-Fi
 npm run tunnel     # on a phone, any network
 ```
 
-The first run asks you to create the panchayat admin account. Tick **Also add three demo accounts** to get an ASHA worker, a Health Inspector and a citizen as well. [MANUAL.md](MANUAL.md) has a walkthrough for presenting.
+The first run asks you to create the panchayat admin account. Tick **Also add three demo accounts** to get a field officer, a Health Inspector and a citizen as well. [MANUAL.md](MANUAL.md) has a walkthrough for presenting.
 
 ## Check it
 
@@ -30,14 +30,14 @@ npm run review-sheets  # rebuilds the sheets in docs/review
 
 | Role | Sees | Can do |
 | :--- | :--- | :--- |
-| ASHA worker | Households in her ward | Register families, record care, move applications on |
+| Field officer | Households in their ward | Register families, record care, move applications on |
 | Citizen | Their own household | Read schemes and dates, ask the assistant, raise a grievance |
 | Health Inspector | Late care across wards | Record care |
 | Panchayat admin | Ward totals, no names | Edit scheme rules, assign and close grievances |
 
 - **Rules decide eligibility.** 19 Kerala and central schemes, each with a versioned rule. Every result is eligible, not eligible, or needs more information, with the reason for each condition.
 - **One visit plan.** Late care, missing documents, stuck applications and unanswered questions are grouped by household, most urgent first.
-- **Care schedule.** Vaccines from the national schedule, antenatal visits, chronic-care visits and refills. Family a week before, ASHA worker after 3 days, Health Inspector after 7.
+- **Care schedule.** Vaccines from the national schedule, antenatal visits, chronic-care visits and refills. Family a week before, field officer after 3 days, Health Inspector after 7.
 - **Assistant.** Answers from one household's records in English or Malayalam. It does not decide eligibility or give medical advice, and sends emergencies to 108.
 
 ## Accounts and passwords
@@ -45,8 +45,8 @@ npm run review-sheets  # rebuilds the sheets in docs/review
 What you see after signing in depends on your account type. Nobody chooses their own type:
 
 - The first account on a device is the panchayat admin.
-- The admin adds ASHA workers (with a ward) and Health Inspectors.
-- An ASHA worker adds sign-ins for families in her ward.
+- The admin adds field officers (with a ward) and Health Inspectors.
+- A field officer adds sign-ins for families in their ward. A citizen can also sign up with the code on their family card and the family's mobile number.
 - New accounts get a temporary password, shown once, that must be changed at first sign-in.
 
 **Demo accounts.** In a development run, an empty device offers **Use demo accounts**: `admin`, `sunitha`, `biju` and `rajan`, password `demo1234`. The password is public, so this is for invented data only. It is never offered in a released app or on a device that already has accounts.

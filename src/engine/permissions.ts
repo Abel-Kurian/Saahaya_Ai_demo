@@ -30,6 +30,7 @@ export interface Session {
   accountId?: string;
   role: UserRole;
   name: string;
+  jobTitle?: string;
   ward?: string;
   householdId?: string;
 }
