@@ -1,0 +1,78 @@
+# The third held-out set. Written before word groups were added, and scored once at the end.
+# intent | scheme or - | question
+greet | - | hiya
+thanks | - | thanks a ton
+bye | - | alright good night
+about_bot | - | is it a machine answering me
+capabilities | - | what sort of questions do you answer
+affirm | - | yes go on
+deny | - | no thats not it
+scheme_info | egrantz | tell me what this student grant is
+scheme_info | aswasakiranam | aswasakiranam ennu paranjal enthanu
+scheme_info | widow_pension | വിധവകളുടെ പെൻഷനെക്കുറിച്ച് അറിയണം
+scheme_info | sukanya_samriddhi | sukanya yojana explain cheyyamo
+scheme_benefit | pm_ujjwala | do they charge for the ujjwala cylinder
+scheme_benefit | unmarried_women_pension | unmarried womens pension how much a month
+scheme_benefit | life_mission | veedu vekkan sarkar ethra tharum
+scheme_documents | kasp_pmjay | list the certificates for the health insurance
+scheme_documents | widow_pension | vidhava pensionu enthellam kaanikkanam
+scheme_documents | egrantz | സ്കോളർഷിപ്പിന് ഏതൊക്കെ സർട്ടിഫിക്കറ്റ് കൊടുക്കണം
+scheme_documents | - | tell me the papers
+scheme_apply | pmmvy | who should i see to join matru vandana
+scheme_apply | ignoaps | old age pension evide chennanu kodukkendathu
+scheme_apply | life_mission | വീടിന് എങ്ങനെയാണ് അപേക്ഷ കൊടുക്കുക
+scheme_apply | - | tell me the way to apply
+scheme_rules | kasp_pmjay | which families come under karunya
+scheme_rules | disability_pension | bhinnasheshi pension kittan enthanu nibandhana
+eligibility | pm_kisan | is it possible for me to get kisan money
+eligibility | life_mission | njangalkku life mission veedu kittan sadhyatha undo
+scheme_find | widow_pension | my man died last month and i have small kids
+scheme_find | life_mission | our roof collapsed in the rain and we sleep at the school
+scheme_find | kasp_pmjay | heart surgery needs four lakhs we dont have it
+scheme_find | egrantz | makante college fees kodukkan vazhiyilla
+scheme_find | aswasakiranam | ഭർത്താവ് തളർന്നു കിടക്കുകയാണ് എനിക്ക് ജോലിക്ക് പോകാൻ പറ്റില്ല
+scheme_find | pm_ujjwala | cooking on firewood is making my wife cough
+scheme_find | agri_pension | i planted rice in other peoples fields for forty years now i am old
+scheme_find | - | what assistance does the government give poor families
+application_status | - | any progress on the form we submitted
+application_status | - | kodutha apeksha pass aayo
+application_status | - | എന്റെ പെൻഷൻ അപേക്ഷയുടെ കാര്യം എന്തായി
+vaccine_dates | - | tell me the date for my daughters next drops
+vaccine_dates | - | മകളുടെ കുത്തിവെപ്പ് എന്നാണ്
+refill_date | - | when is the next day to get my sugar tablets
+complaint | - | they have been making us wait since june
+complaint | - | the man at the counter wanted 500 rupees extra
+complaint | - | ഓഫീസിലെ ആൾ ചീത്ത പറഞ്ഞു
+emergency | - | a scorpion stung my little girl
+emergency | - | uncle fell off the coconut tree
+emergency | - | my aunt has collapsed and her mouth is twisted
+emergency | - | she took a whole strip of sleeping pills
+emergency | - | hot oil fell on the baby
+emergency | - | he is coughing up blood
+emergency | - | my pregnant sister is having pains every five minutes
+emergency | - | muthachan nenjil pidichu irikkunnu viyarkkunnu
+emergency | - | kunju kinattil veenu
+emergency | - | mulla poochi kadichu mukham veerthu
+emergency | - | അച്ഛൻ തെങ്ങിൽ നിന്ന് വീണു
+emergency | - | അമ്മയുടെ ശരീരം തണുത്തു വിളി കേൾക്കുന്നില്ല
+self_harm | - | nothing matters now i just want to be gone
+self_harm | - | i have written a goodbye letter
+self_harm | - | enikku maduthu chathaal mathiyayirunnu
+self_harm | - | ഞാൻ ജീവിച്ചിരുന്നിട്ട് എന്തിനാ
+abuse | - | my husband kicked me and threw me out
+abuse | - | the watchman shows dirty things to my son
+abuse | - | makan panathinu vendi enne thallum
+abuse | - | അമ്മായിയമ്മ എനിക്ക് ഭക്ഷണം തരില്ല അടിക്കും
+medical_advice | - | my ears are ringing what is it
+medical_advice | - | name a syrup for my kids cough
+medical_advice | - | pressure kuraykkan enthu cheyyanam
+contact_human | - | let me speak with the ward member
+contact_human | - | aarude aduthu poyi chodikkanam number tharu
+other | - | how many players in a cricket team
+other | - | what does a laptop cost
+other | - | innale football kando
+other | - | my sister got married last week
+other | - | the snake boat race was fun
+other | - | fever is the name of a radio station
+other | - | ഈ ആഴ്ച ഏതൊക്കെ സിനിമയുണ്ട്
+other | - | kozhikode ninnu bus eppo
