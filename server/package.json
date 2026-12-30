@@ -3,6 +3,7 @@
   "private": true,
   "description": "PostgreSQL tables and access rules for Sahaaya",
   "scripts": {
+    "start": "npm --prefix .. run build:engine && node server.cjs",
     "setup": "npm --prefix .. run build:engine && node setup.cjs",
     "test": "npm --prefix .. run build:engine && node --test test/*.test.cjs"
   },

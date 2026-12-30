@@ -46,7 +46,7 @@ create table members (
   id text primary key,
   household_id text not null references households,
   name text not null check (name <> ''),
-  dob date not null,
+  dob date not null check (dob <= current_date + 1),
   gender text not null check (gender in ('female', 'male', 'transgender')),
   marital_status text not null check (marital_status in ('single', 'married', 'widowed', 'deserted', 'unmarried')),
   relation text not null,
@@ -92,14 +92,14 @@ create table member_documents (
 create table vaccine_doses (
   member_id text not null references members,
   dose_id text not null,
-  given_on date, -- NULL when the card shows the dose but the date cannot be read
+  given_on date check (given_on <= current_date + 1), -- NULL when the card shows the dose but the date cannot be read
   primary key (member_id, dose_id)
 );
 
 create table pregnancy_visits (
   member_id text not null references members,
   visit_no int not null check (visit_no > 0),
-  done_on date not null,
+  done_on date not null check (done_on <= current_date + 1),
   primary key (member_id, visit_no)
 );
 
@@ -113,9 +113,9 @@ create table follow_ups (
 );
 
 create table readings (
-  id bigint generated always as identity primary key,
+  id text primary key, -- made by the phone, so sending the same reading twice stores it once
   member_id text not null references members,
-  taken_on date not null,
+  taken_on date not null check (taken_on <= current_date + 1),
   systolic int check (systolic between 40 and 300),
   diastolic int check (diastolic between 20 and 200),
   sugar int check (sugar between 10 and 1000),
@@ -173,7 +173,8 @@ create table applications (
   updated_at timestamptz not null default now(),
   foreign key (household_id, panchayat_id) references households (id, panchayat_id),
   foreign key (member_id, household_id) references members (id, household_id),
-  foreign key (panchayat_id, scheme_id) references schemes
+  foreign key (panchayat_id, scheme_id) references schemes,
+  unique (id, household_id)
 );
 create index on applications (household_id);
 
@@ -188,7 +189,7 @@ create table grievances (
   id text primary key,
   household_id text not null,
   ward_id text not null,
-  application_id text references applications,
+  application_id text,
   category text not null check (category in ('Rejected Application', 'Wrong Data', 'Missing Benefit', 'Delay')),
   body text not null check (body <> ''),
   status text not null default 'Open' check (status in ('Open', 'Assigned', 'Resolved')),
@@ -199,6 +200,7 @@ create table grievances (
   version int not null default 1,
   updated_at timestamptz not null default now(),
   foreign key (household_id, ward_id) references households (id, ward_id) on update cascade,
+  foreign key (application_id, household_id) references applications (id, household_id),
   check ((status = 'Resolved') = (closed_on is not null and resolution is not null))
 );
 create index on grievances (ward_id);
@@ -222,7 +224,7 @@ create table accounts (
   check ((role = 'CITIZEN') = (household_id is not null))
 );
 
--- Kept apart from accounts because the server may not read it directly. Stage 2 adds the sign-in functions.
+-- Kept apart from accounts because the server may not read it. signin.sql has the only ways in.
 create table credentials (
   account_id text primary key references accounts,
   algorithm text not null,
@@ -231,13 +233,29 @@ create table credentials (
   hash text not null
 );
 
+-- Only a fingerprint of each token is kept, so a copy of this table cannot be used to sign in.
+create table sessions (
+  token_hash text primary key,
+  account_id text not null references accounts,
+  created_at timestamptz not null default now(),
+  expires_at timestamptz not null
+);
+create index on sessions (account_id);
+
+create table failed_tries (
+  name text primary key, -- a username, or +family for sign-up
+  tries int not null,
+  locked_until timestamptz not null,
+  last_try timestamptz not null
+);
+
 -- Who changed what and when. Holds column names, never the values.
 create table audit_log (
   id bigint generated always as identity primary key,
   at timestamptz not null default now(),
   account_id text, -- NULL for changes made by setup scripts
   panchayat_id text,
-  action text not null check (action in ('INSERT', 'UPDATE', 'DELETE')),
+  action text not null check (action in ('INSERT', 'UPDATE', 'DELETE', 'SIGN_IN', 'PASSWORD')),
   table_name text not null,
   row_id text not null,
   columns text[]

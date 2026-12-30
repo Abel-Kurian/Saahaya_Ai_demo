@@ -3,6 +3,7 @@ const { readFileSync } = require('node:fs');
 const { join } = require('node:path');
 const { Client } = require('pg');
 const { fill } = require('./sample.cjs');
+const { hashPassword } = require('./passwords.cjs');
 
 const sql = (file) => readFileSync(join(__dirname, file), 'utf8');
 
@@ -10,7 +11,7 @@ const sql = (file) => readFileSync(join(__dirname, file), 'utf8');
  * Makes the database, its two logins, the tables and the access rules, then adds the invented families.
  * `admin` is how to reach PostgreSQL as its own administrator. Returns the password made for the server.
  */
-async function createDatabase(admin, database) {
+async function createDatabase(admin, database, demoPassword) {
   const root = new Client({ ...admin, database: 'postgres' });
   await root.connect();
   const password = randomBytes(24).toString('base64url');
@@ -32,7 +33,8 @@ async function createDatabase(admin, database) {
     await db.query('set local role sahaaya_owner');
     await db.query(sql('tables.sql'));
     await db.query(sql('access.sql'));
-    await fill(db);
+    await db.query(sql('signin.sql'));
+    await fill(db, await hashPassword(demoPassword));
     await db.query('commit');
   } catch (e) {
     await db.end();

@@ -1,19 +1,25 @@
 # Sahaaya server
 
-Stage 1: the PostgreSQL tables and access rules. The app does not use this yet.
+The PostgreSQL database (stage 1) and the program that phones will talk to (stage 2). The app does not use this yet.
 
 | File | What it does |
 | :--- | :--- |
 | `tables.sql` | The tables |
 | `access.sql` | Who may see and change what, and the activity log |
+| `signin.sql` | Passwords, sign-in sessions and lockouts, kept inside PostgreSQL |
+| `server.cjs` | The server: checks each request and passes on who is asking |
+| `records.cjs` | Turns the app's records into table rows and back |
+| `passwords.cjs` | Password hashing and temporary passwords |
 | `create.cjs`, `setup.cjs` | Makes the database. Run once |
 | `sample.cjs` | The app's scheme list and invented families |
-| `test/access.test.cjs` | Tries to read and change records that each role should not reach |
+| `test/access.test.cjs` | Asks PostgreSQL for records that each role should not reach |
+| `test/server.test.cjs` | Uses and attacks the running server over HTTP |
 
 ```bash
 npm install
 npm test        # uses a temporary PostgreSQL, never the real one
-npm run setup   # asks for the PostgreSQL password, then makes the "sahaaya" database
+npm run setup   # once: asks for the PostgreSQL password and a new one for the invented sign-ins
+npm start       # http://127.0.0.1:4000, reachable from this computer only
 ```
 
 If PostgreSQL is not in `D:/PostgreSql/bin`, set `PG_BIN` to its `bin` folder before `npm test`.
@@ -31,6 +37,30 @@ Setup writes the server's own login to `.env.local`, which git ignores. Never sh
 
 These rules protect against mistakes in the server's code. They do not help if someone takes over the server itself, so it still needs its own protection.
 
+## Signing in
+
+- Passwords are stored only as PBKDF2-SHA256 hashes (600,000 rounds). The server's own login cannot read them.
+- Five free tries, then a wait of 30 seconds that doubles up to 15 minutes. One address gets 30 tries a minute.
+- A sign-in lasts 7 days after its last use, and 30 days at most. Switching an account off ends it at once.
+- A temporary password can only be used to choose a new one.
+
+## Requests
+
+Everything is JSON. Send `Authorization: Bearer <token>` after signing in. Problems come back as `{ "error": "..." }`.
+
+| Request | What it does |
+| :--- | :--- |
+| `POST /sign-in`, `/sign-up`, `/sign-out`, `/password` | Signing in and passwords |
+| `GET /me`, `GET /records` | Who is signed in, and everything they may see |
+| `PUT /households/:id`, `/members/:id`, `/follow-ups/:id`, `/applications/:id` | Saves a whole record. Send the `version` last seen, or none if it is new |
+| `PUT /members/:id/documents`, `/doses`, `/visits`, `/readings` | Adds or changes one entry. `DELETE .../:key` removes it, except readings |
+| `POST /grievances`, `PATCH /grievances/:id` | Raises, assigns or resolves a complaint |
+| `POST /rules` | Publishes a new version of a scheme's rule. The old one is kept |
+| `GET` and `POST /accounts`, `PATCH /accounts/:id`, `POST /accounts/:id/reset` | Accounts and temporary passwords |
+| `GET /audit` | The latest 300 log entries |
+
+If someone else changed a record first, the answer is 409 with their copy, and nothing is overwritten.
+
 ## Not here yet
 
-Sign-in (stage 2), syncing with the app (stage 3), and encryption, backups and a record of who viewed what (stage 4). Use invented families only until those are done.
+HTTPS (needed before a phone connects for real). Behind a hosting company's proxy, the limit per address also needs the visitor's real address. Then syncing with the app (stage 3), and encryption, backups and a record of who viewed what (stage 4). Use invented families only until those are done.

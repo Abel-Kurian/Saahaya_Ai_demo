@@ -1,27 +1,16 @@
-/** Runs against a temporary PostgreSQL that is made here and thrown away. It never touches the real one. */
+/** Asks PostgreSQL directly, as the server would, for records that each role should not reach. */
 const { test, before, after } = require('node:test');
 const assert = require('node:assert/strict');
-const { execFileSync } = require('node:child_process');
-const { mkdtempSync, rmSync } = require('node:fs');
-const { tmpdir } = require('node:os');
-const { join } = require('node:path');
 const { Client } = require('pg');
 const { createDatabase } = require('../create.cjs');
+const { startTemporary } = require('./temporary.cjs');
 
-const BIN = process.env.PG_BIN ?? 'D:/PostgreSql/bin';
-const PORT = Number(process.env.TEST_PG_PORT ?? 54329);
-const dir = mkdtempSync(join(tmpdir(), 'sahaaya-test-'));
-const data = join(dir, 'data');
-const run = (name, ...args) => execFileSync(join(BIN, name), args, { stdio: 'ignore' });
-const admin = { host: '127.0.0.1', port: PORT, user: 'postgres' };
-let server, owner;
+let temporary, server, owner;
 
 before(async () => {
-  run('initdb', '-D', data, '-U', 'postgres', '-A', 'trust', '-E', 'UTF8', '--no-sync');
-  run('pg_ctl', '-D', data, '-w', '-l', join(dir, 'log'), '-o', `-p ${PORT} -c listen_addresses=127.0.0.1 -c fsync=off`, 'start');
-  const password = await createDatabase(admin, 'sahaaya');
-  server = new Client({ ...admin, user: 'sahaaya_server', password, database: 'sahaaya' });
-  owner = new Client({ ...admin, database: 'sahaaya' });
+  temporary = await startTemporary(Number(process.env.TEST_PG_PORT ?? 54329));
+  server = new Client(temporary.server);
+  owner = new Client({ ...temporary.admin, database: 'sahaaya' });
   await server.connect();
   await owner.connect();
   // A second panchayat, to prove the two stay apart.
@@ -32,22 +21,23 @@ before(async () => {
       values ('hh_other', 'other', 'other-1', 'Other Head', 'rural', 'PHH', 'LOW', 'pucca', true, '2026-01-01');
     insert into members (id, household_id, name, dob, gender, marital_status, relation, caste, occupation)
       values ('mem_other', 'hh_other', 'Other Person', '1980-01-01', 'female', 'married', 'Head', 'OBC', 'homemaker');
-    insert into accounts (id, panchayat_id, username, name, role, ward_id) values ('acc_other', 'other', 'other', 'Other Officer', 'ASHA', 'other-1');
-    insert into grievances (id, household_id, ward_id, category, body) values ('grv_other', 'hh_other', 'other-1', 'Delay', 'Late');`);
+    insert into accounts (id, panchayat_id, username, name, role, ward_id, must_change) values ('acc_other', 'other', 'other', 'Other Officer', 'ASHA', 'other-1', false);
+    insert into grievances (id, household_id, ward_id, category, body) values ('grv_other', 'hh_other', 'other-1', 'Delay', 'Late');
+    -- Here each person's sign-in fingerprint is simply their account id.
+    insert into sessions (token_hash, account_id, expires_at) select id, id, now() + interval '1 day' from accounts;`);
 });
 
 after(async () => {
   await server?.end();
   await owner?.end();
-  try { run('pg_ctl', '-D', data, '-m', 'immediate', '-w', 'stop'); } catch {}
-  rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+  temporary?.stop();
 });
 
 /** Runs one request as a signed-in person, then undoes it so tests cannot affect each other. */
 async function as(account, sql, params) {
   await server.query('begin');
   try {
-    if (account) await server.query("select set_config('app.account', $1, true)", [account]);
+    if (account) await server.query("select set_config('app.session', $1, true)", [account]);
     return await server.query(sql, params);
   } finally {
     await server.query('rollback');
@@ -68,9 +58,10 @@ test('all the invented families are stored, and no Aadhaar digits', async () => 
   assert.deepEqual(columns.rows, []);
 });
 
-test('nobody signed in, an unknown account and a switched-off account see nothing', async () => {
-  await owner.query("insert into accounts (id, panchayat_id, username, name, role, ward_id, disabled) select 'acc_off', panchayat_id, 'off.officer', 'Off', 'ASHA', ward_id, true from accounts where id = 'acc_sunitha'");
-  for (const who of [null, 'acc_nobody', 'acc_off']) {
+test('nobody signed in, an unknown, switched-off, expired or temporary-password sign-in: all see nothing', async () => {
+  await owner.query("insert into accounts (id, panchayat_id, username, name, role, ward_id, disabled, must_change) select x, panchayat_id, replace(x, 'acc_', '') || '.test', 'Off', 'ASHA', ward_id, x = 'acc_off', x = 'acc_new' from accounts, unnest(array['acc_off', 'acc_new', 'acc_old']) x where id = 'acc_sunitha'");
+  await owner.query("insert into sessions values ('acc_off', 'acc_off', now(), now() + interval '1 day'), ('acc_new', 'acc_new', now(), now() + interval '1 day'), ('acc_old', 'acc_old', now(), now() - interval '1 second')");
+  for (const who of [null, 'acc_nobody', 'acc_off', 'acc_old', 'acc_new']) {
     for (const t of [...PRIVATE, 'grievances', 'accounts', 'schemes', 'audit_log', 'care_people', 'ward_totals']) assert.equal(await count(who, t), 0, `${who} ${t}`);
   }
 });
@@ -148,7 +139,9 @@ test('accounts: staff by the admin, families by their field officer, and nobody 
 
 test('the server login cannot read passwords, delete families, touch the log or switch the rules off', async () => {
   for (const who of ['acc_admin', 'acc_sunitha']) {
-    await denied(who, 'select * from credentials');
+    for (const t of ['credentials', 'sessions', 'failed_tries']) await denied(who, `select * from ${t}`);
+    await denied(who, `select open_session('acc_admin', 'x')`);
+    await denied(who, `update accounts set must_change = false`);
     for (const t of ['households', 'members', 'applications', 'grievances', 'accounts', 'scheme_rules']) await denied(who, `delete from ${t}`);
     await denied(who, 'delete from audit_log');
     await denied(who, "update audit_log set account_id = 'someone'");
@@ -160,13 +153,13 @@ test('the server login cannot read passwords, delete families, touch the log or 
 
 test('every change is logged with who made it, without the private values', async () => {
   await server.query('begin');
-  await server.query("select set_config('app.account', 'acc_sunitha', true)");
+  await server.query("select set_config('app.session', 'acc_sunitha', true)");
   await server.query("update members set monthly_income = 1234, caste = 'ST' where id = 'mem_001'");
   await server.query("insert into vaccine_doses values ('mem_004', 'test-dose', '2026-01-01')");
   await server.query("delete from vaccine_doses where dose_id = 'test-dose'");
   const { rows } = await server.query("select version from members where id = 'mem_001'");
   assert.equal(rows[0].version, 2);
-  await server.query("select set_config('app.account', 'acc_admin', true)");
+  await server.query("select set_config('app.session', 'acc_admin', true)");
   const log = await server.query("select action, table_name, row_id, columns, panchayat_id from audit_log where account_id = 'acc_sunitha' order by id");
   await server.query('rollback');
   assert.deepEqual(log.rows.map((r) => [r.action, r.table_name, r.row_id]), [['UPDATE', 'members', 'mem_001'], ['INSERT', 'vaccine_doses', 'mem_004/test-dose'], ['DELETE', 'vaccine_doses', 'mem_004/test-dose']]);
@@ -185,5 +178,5 @@ test('impossible records are refused', async () => {
 test('every table is protected, and setup will not run twice', async () => {
   const open = await owner.query("select relname from pg_class where relnamespace = 'public'::regnamespace and relkind = 'r' and not relrowsecurity");
   assert.deepEqual(open.rows, []);
-  await assert.rejects(createDatabase(admin, 'sahaaya'), /already set up/);
+  await assert.rejects(createDatabase(temporary.admin, 'sahaaya', 'mango-river-42'), /already set up/);
 });

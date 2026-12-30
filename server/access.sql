@@ -1,10 +1,14 @@
 -- Who may see and change what. PostgreSQL enforces this on every query, even if the server's own code has a bug.
--- For each request the server says who is signed in:  select set_config('app.account', '<account id>', true)
--- The role, ward and family are then looked up here. They are never taken from the request.
+-- For each request the server passes on the fingerprint of the sign-in token:  select set_config('app.session', '<fingerprint>', true)
+-- Who that is, and their role, ward and family, are looked up here. They are never taken from the request.
 
 -- ---------- Who is asking ----------
+create function session_account() returns text language sql stable security definer set search_path = public, pg_temp as
+$$ select a.id from sessions s join accounts a on a.id = s.account_id
+   where s.token_hash = current_setting('app.session', true) and s.expires_at > now() and not a.disabled $$;
+/* Someone who still has a temporary password can do nothing until they choose their own. */
 create function my_account() returns text language sql stable security definer set search_path = public, pg_temp as
-$$ select id from accounts where id = current_setting('app.account', true) and not disabled $$;
+$$ select id from accounts where id = session_account() and not must_change $$;
 create function my_role() returns text language sql stable security definer set search_path = public, pg_temp as
 $$ select role from accounts where id = my_account() $$;
 create function my_panchayat() returns text language sql stable security definer set search_path = public, pg_temp as
@@ -46,6 +50,8 @@ alter table grievances enable row level security;
 alter table accounts enable row level security;
 alter table credentials enable row level security;
 alter table audit_log enable row level security;
+alter table sessions enable row level security;
+alter table failed_tries enable row level security;
 
 create policy own on panchayats for select using (id = (select my_panchayat()));
 create policy own on wards for select using (panchayat_id = (select my_panchayat()));
@@ -93,6 +99,9 @@ create policy self on accounts for select using (id = (select my_account()));
 create policy staff on accounts for all using ((select my_role()) = 'ADMIN' and role <> 'CITIZEN' and panchayat_id = (select my_panchayat()));
 create policy families on accounts for all using ((select my_role()) = 'ASHA' and role = 'CITIZEN' and can_edit(household_id));
 
+-- Nobody switches off their own account, so there is always an admin left.
+create policy not_self on accounts as restrictive for update using (id <> (select my_account()));
+
 create policy own on audit_log for select using ((select my_role()) = 'ADMIN' and panchayat_id = (select my_panchayat()));
 
 -- ---------- What the inspector and admin get instead of family records ----------
@@ -130,7 +139,7 @@ declare
   family text := coalesce(r->>'household_id', family_of(r->>'member_id'), (select household_id from applications where id = r->>'application_id'));
 begin
   insert into audit_log (account_id, panchayat_id, action, table_name, row_id, columns) values (
-    nullif(current_setting('app.account', true), ''),
+    session_account(),
     coalesce(r->>'panchayat_id', (select panchayat_id from households where id = family)),
     tg_op, tg_table_name,
     concat_ws('/', coalesce(r->>'id', r->>'member_id', r->>'application_id', r->>'scheme_id'), r->>'type', r->>'dose_id', r->>'visit_no',
@@ -149,12 +158,12 @@ end $$;
 -- No deleting of families, people, applications, complaints, accounts or rules, and no access to passwords.
 revoke execute on all functions in schema public from public;
 grant usage on schema public to sahaaya_server;
-grant execute on function my_account(), my_role(), my_panchayat(), my_ward(), my_household(), can_edit(text), can_see(text), can_care(text), family_of(text) to sahaaya_server;
+grant execute on function session_account(), my_account(), my_role(), my_panchayat(), my_ward(), my_household(), can_edit(text), can_see(text), can_care(text), family_of(text) to sahaaya_server;
 grant select on all tables in schema public to sahaaya_server;
-revoke all on credentials from sahaaya_server;
+revoke all on credentials, sessions, failed_tries from sahaaya_server;
 grant insert, update on households, members, applications, schemes to sahaaya_server;
 grant insert, update, delete on member_documents, vaccine_doses, pregnancy_visits, follow_ups to sahaaya_server;
 grant insert on readings, application_steps, scheme_rules, grievances, accounts to sahaaya_server;
 grant update (effective_to) on scheme_rules to sahaaya_server;
 grant update (status, assigned_to, closed_on, resolution) on grievances to sahaaya_server;
-grant update (name, job_title, ward_id, must_change, disabled) on accounts to sahaaya_server;
+grant update (name, job_title, ward_id, disabled) on accounts to sahaaya_server;

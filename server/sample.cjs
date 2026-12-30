@@ -5,7 +5,7 @@ const PLACE = 'mulanthuruthy';
 const wardId = (name) => `${PLACE}-${name.toLowerCase().replace(/\s+/g, '-')}`;
 
 /** Puts in the app's scheme list and its invented families. Aadhaar digits are left out on purpose. */
-async function fill(db) {
+async function fill(db, password) {
   const { SCHEMES_CATALOG, DEFAULT_RULES } = app('data/schemesCatalog.js');
   const { buildSeed, DEMO_PROFILES } = app('data/seedData.js');
   const seed = buildSeed();
@@ -51,7 +51,7 @@ async function fill(db) {
   }
   for (const f of seed.chronicFollowUps) {
     await add('follow_ups', { id: f.id, member_id: f.memberId, next_visit: f.nextVisit, refill_due: f.refillDue });
-    for (const r of f.readings) await add('readings', { member_id: f.memberId, taken_on: r.on, systolic: r.systolic, diastolic: r.diastolic, sugar: r.sugar, note: r.note });
+    for (const [i, r] of f.readings.entries()) await add('readings', { id: `${f.id}-${i}`, member_id: f.memberId, taken_on: r.on, systolic: r.systolic, diastolic: r.diastolic, sugar: r.sugar, note: r.note });
   }
   for (const a of seed.applications) {
     await add('applications', { id: a.id, panchayat_id: PLACE, household_id: a.householdId, member_id: a.memberId, scheme_id: a.schemeId, status: a.status, renew_on: a.renewOn });
@@ -64,7 +64,10 @@ async function fill(db) {
     });
   }
   const { asha, inspector, admin, citizen } = DEMO_PROFILES;
-  const account = (id, name, role, extra) => add('accounts', { id: `acc_${id}`, panchayat_id: PLACE, username: id, name, role, ...extra });
+  const account = async (id, name, role, extra) => {
+    await add('accounts', { id: `acc_${id}`, panchayat_id: PLACE, username: id, name, role, must_change: false, ...extra });
+    await add('credentials', { account_id: `acc_${id}`, ...password });
+  };
   await account('sunitha', asha.name, 'ASHA', { ward_id: wardId(asha.ward) });
   await account('biju', inspector.name, 'HI');
   await account('admin', admin.name, 'ADMIN');
