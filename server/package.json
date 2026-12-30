@@ -1,0 +1,12 @@
+{
+  "name": "sahaaya-server",
+  "private": true,
+  "description": "PostgreSQL tables and access rules for Sahaaya",
+  "scripts": {
+    "setup": "npm --prefix .. run build:engine && node setup.cjs",
+    "test": "npm --prefix .. run build:engine && node --test test/*.test.cjs"
+  },
+  "dependencies": {
+    "pg": "^8.23.1"
+  }
+}
