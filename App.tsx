@@ -3,6 +3,7 @@ import React, { useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
 import { Avatar, Icon, IconName, Text, useWide } from './src/components/ui';
 import { SafeArea, SafeAreaRoot } from './src/components/SafeArea';
+import { SyncBar } from './src/components/SyncPanel';
 import { useBack } from './src/platform/back';
 import { can, Permission } from './src/engine/permissions';
 import { ApplicationsScreen } from './src/screens/ApplicationsScreen';
@@ -165,7 +166,10 @@ function Shell() {
           </View>
           <SideProfile />
         </View>
-        <View style={{ flex: 1 }}>{render()}</View>
+        <View style={{ flex: 1, backgroundColor: COLORS.surface }}>
+          <SyncBar onOpen={() => go('settings')} />
+          <View style={{ flex: 1 }}>{render()}</View>
+        </View>
       </SafeArea>
     );
   }
@@ -182,6 +186,7 @@ function Shell() {
           </Pressable>
         )}
       </View>
+      <SyncBar onOpen={() => go('settings')} />
       <View style={{ flex: 1 }}>{render()}</View>
       <View style={styles.tabbar} accessibilityRole="tablist">
         {nav.tabs.map((key) => (

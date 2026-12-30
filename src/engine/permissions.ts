@@ -54,7 +54,8 @@ export function scopeData(data: AppData, session: Session): AppData {
     applications: inScope(data.applications),
     chronicFollowUps: inScope(data.chronicFollowUps),
     reminders: inScope(data.reminders).filter((r) => session.role !== 'CITIZEN' || r.level === 1),
-    grievances: inScope(data.grievances),
+    // With a server the admin gets complaints but no families to match them to.
+    grievances: data.server ? data.grievances : inScope(data.grievances),
     schemeAlerts:
       session.role === 'ADMIN'
         ? data.schemeAlerts

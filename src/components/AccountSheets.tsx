@@ -52,7 +52,7 @@ export function NewAccountSheet({ household, onClose }: { household?: Household;
     setBusy(false);
     if (!result.ok) return setError(result.error);
     run((d, t) => logAccountEvent(d, t, 'Account created', `${result.account.username}, ${ROLE_TEXT[role][0]}`));
-    setMade({ username: result.account.username, password });
+    setMade({ username: result.account.username, password: result.password ?? password });
   };
 
   return (
@@ -92,7 +92,7 @@ export function AccountList({ onlyHouseholdIds }: { onlyHouseholdIds?: string[] 
   const staff = !onlyHouseholdIds;
 
   const refresh = () => {
-    accounts!.list(actor).then((all) => setList(all.filter((a) => a.id !== actor.id && (staff || onlyHouseholdIds.includes(a.householdId ?? '')))));
+    accounts!.list(actor).then((all) => (all ? setList(all.filter((a) => a.id !== actor.id && (staff || onlyHouseholdIds.includes(a.householdId ?? '')))) : notify(authMessage('offline', tr))));
   };
   useEffect(refresh, []);
 

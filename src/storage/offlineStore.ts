@@ -1,4 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { usesServer } from '../platform/server';
 import { addNewSchemes, AppData, createEmptyData, refreshReminders } from '../store/appData';
 import { todayISO } from '../utils/dates';
 import { ChunkedStore } from './chunks';
@@ -9,11 +10,11 @@ import { SqlStore } from './sqlStore';
 type Saved = Omit<AppData, 'session'>;
 const FIELDS: (keyof Saved)[] = [
   'version', 'language', 'isOnline', 'clockOffset', 'households', 'members', 'schemes', 'rules', 'applications', 'chronicFollowUps',
-  'reminders', 'grievances', 'schemeAlerts', 'outbox', 'auditLog',
+  'reminders', 'grievances', 'schemeAlerts', 'outbox', 'auditLog', 'server',
 ];
 
 /** Browser storage. Phones used it too before SQLite, so their records are moved across on first opening. */
-const basic = new ChunkedStore<Saved>(AsyncStorage, '@sahaaya_v3', FIELDS);
+const basic = new ChunkedStore<Saved>(AsyncStorage, usesServer ? '@sahaaya_server_v1' : '@sahaaya_v3', FIELDS);
 /** Versions before accounts kept everything, including the chosen role, in one value. */
 const OLD_KEY = '@sahaaya_ai_store_v2';
 
@@ -27,7 +28,7 @@ export const savedDataUnreadable = () => unreadable;
 async function loadBasic(): Promise<Saved | null> {
   const saved = await basic.load();
   if (saved) return saved;
-  const old = await AsyncStorage.getItem(OLD_KEY);
+  const old = usesServer ? null : await AsyncStorage.getItem(OLD_KEY);
   if (!old) return null;
   // Scheme facts were corrected in this version, so the old copy of those is not carried over.
   const { schemes, rules } = createEmptyData();
@@ -48,7 +49,7 @@ export async function loadData(): Promise<AppData> {
         if (saved) {
           await store.save(saved);
           await basic.clear();
-          await AsyncStorage.removeItem(OLD_KEY);
+          if (!usesServer) await AsyncStorage.removeItem(OLD_KEY);
         }
       }
       sql = store;
@@ -56,7 +57,9 @@ export async function loadData(): Promise<AppData> {
       saved = await loadBasic();
     }
     if (!saved || !Array.isArray(saved.households)) return createEmptyData();
-    return refreshReminders(addNewSchemes({ ...saved, session: null }), todayISO(saved.clockOffset));
+    const data: AppData = { ...saved, server: saved.server ?? undefined, session: null };
+    // With a server, the scheme list comes from there.
+    return refreshReminders(data.server ? data : addNewSchemes(data), todayISO(saved.clockOffset));
   } catch {
     unreadable = true;
     return createEmptyData();
@@ -74,7 +77,7 @@ export function saveData({ session: _session, ...data }: AppData): Promise<boole
         await sql.save(data);
       } else {
         await basic.save(data);
-        await AsyncStorage.removeItem(OLD_KEY);
+        if (!usesServer) await AsyncStorage.removeItem(OLD_KEY);
       }
       return true;
     } catch {
@@ -97,6 +100,6 @@ export async function eraseData(): Promise<void> {
   }
   await sql?.clear();
   await basic.clear();
-  await AsyncStorage.removeItem(OLD_KEY);
+  if (!usesServer) await AsyncStorage.removeItem(OLD_KEY);
   unreadable = false;
 }

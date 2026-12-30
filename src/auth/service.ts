@@ -1,8 +1,10 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Platform } from 'react-native';
 import { native } from '../platform/native';
-import { AccountService, AuthDeps } from './accounts';
+import { setToken, usesServer } from '../platform/server';
+import { AccountsApi, AccountService, AuthDeps } from './accounts';
 import { pbkdf2Sha256 } from './pbkdf2';
+import { RemoteAccounts } from './remote';
 
 /** OWASP's figure for PBKDF2-HMAC-SHA256. */
 const WEB_ITERATIONS = 600_000;
@@ -12,8 +14,9 @@ const WEB_ITERATIONS = 600_000;
  */
 const PHONE_ITERATIONS = 30_000;
 
-const WEB_KEY = '@sahaaya_accounts_v1';
-const PART_KEY = 'sahaaya.accounts';
+// Kept apart from accounts made on this device without a server.
+const WEB_KEY = usesServer ? '@sahaaya_server_accounts_v1' : '@sahaaya_accounts_v1';
+const PART_KEY = usesServer ? 'sahaaya.server.accounts' : 'sahaaya.accounts';
 /** Some older iPhones refuse values above about 2,048 bytes. */
 const PART_SIZE = 1800;
 
@@ -61,9 +64,17 @@ function phoneDeps(): Omit<AuthDeps, 'now'> | null {
 const deps = Platform.OS === 'web' ? webDeps : phoneDeps();
 
 /** Null when this phone cannot keep passwords safely yet. */
-export const accounts = deps ? new AccountService({ ...deps, now: Date.now }) : null;
+const local = deps ? new AccountService({ ...deps, now: Date.now }) : null;
+export const accounts: AccountsApi | null = local && usesServer ? new RemoteAccounts(local) : local;
+
+/** Ends the sign-in on this device. The next one needs the server. */
+export async function forgetSignIn(): Promise<void> {
+  await setToken(null);
+  await local?.forget();
+}
 
 export async function eraseAccounts(): Promise<void> {
+  if (usesServer) await setToken(null);
   if (Platform.OS === 'web') return AsyncStorage.removeItem(WEB_KEY);
   const store = native.secureStore();
   if (!store) return;

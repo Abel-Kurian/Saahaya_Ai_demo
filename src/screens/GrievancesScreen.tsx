@@ -98,17 +98,27 @@ function NewGrievance({ householdId: own, onClose }: { householdId?: string; onC
 }
 
 function Resolve({ grievance: g, onClose }: { grievance: Grievance; onClose: () => void }) {
-  const { run } = useStore();
+  const { data, run, ask } = useStore();
   const { tr } = useLanguage();
   const assigning = g.status === 'Open';
   const staff = [tr('Panchayat clerk', 'പഞ്ചായത്ത് ക്ലർക്ക്'), tr('Village extension officer', 'വില്ലേജ് എക്സ്റ്റൻഷൻ ഓഫീസർ'), tr('Field officer', 'ഫീൽഡ് ഓഫീസർ')];
   const [value, setValue] = useState('');
+  const [busy, setBusy] = useState(false);
+  const save = async () => {
+    setBusy(true);
+    const answer = assigning ? { assignedTo: value } : { resolution: value.trim() };
+    const done = assigning ? tr('Assigned', 'ഏൽപ്പിച്ചു') : tr('Grievance closed', 'തീർപ്പാക്കി');
+    // If the server says no, the sheet stays open with what was typed.
+    if (ask && !(await ask('PATCH', `/grievances/${g.id}`, { ...answer, version: data.server!.base[`grievances/${g.id}`]?.version }, done))) return setBusy(false);
+    if (!ask) run((d, t) => updateGrievance(d, t, g.id, answer), done);
+    onClose();
+  };
   return (
     <Sheet
       visible
       onClose={onClose}
       title={assigning ? tr('Assign grievance', 'പരാതി ഏൽപ്പിക്കുക') : tr('Close grievance', 'പരാതി തീർപ്പാക്കുക')}
-      footer={<Button grow disabled={!value.trim()} label={assigning ? tr('Assign', 'ഏൽപ്പിക്കുക') : tr('Close grievance', 'തീർപ്പാക്കുക')} onPress={() => { run((d, t) => updateGrievance(d, t, g.id, assigning ? { assignedTo: value } : { resolution: value.trim() }), assigning ? tr('Assigned', 'ഏൽപ്പിച്ചു') : tr('Grievance closed', 'തീർപ്പാക്കി')); onClose(); }} />}
+      footer={<Button grow disabled={busy || !value.trim()} label={assigning ? tr('Assign', 'ഏൽപ്പിക്കുക') : tr('Close grievance', 'തീർപ്പാക്കുക')} onPress={save} />}
     >
       <Banner tone="neutral">{g.text}</Banner>
       {assigning ? (

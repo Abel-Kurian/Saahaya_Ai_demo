@@ -112,6 +112,7 @@ function createServer(connection) {
     ['PUT', new RegExp(`^/(${kinds})/([\\w-]{1,80})$`), ({ db, body }, kind, id) => records.save(db, kind, id, body)],
     ['PUT', new RegExp(`^/members/([\\w-]{1,80})/(${list})$`), ({ db, body }, id, name) => records.putInList(db, name, id, body)],
     ['DELETE', new RegExp(`^/members/([\\w-]{1,80})/(${list})/([^/]{1,200})$`), ({ db }, id, name, key) => records.removeFromList(db, name, id, key)],
+    ['DELETE', /^\/follow-ups\/([\w-]{1,80})$/, ({ db }, id) => records.removeFollowUp(db, id)],
     ['POST', /^\/grievances$/, ({ db, body }) => records.addGrievance(db, body)],
     ['PATCH', /^\/grievances\/([\w-]{1,80})$/, ({ db, body }, id) => records.updateGrievance(db, id, body)],
     ['POST', /^\/rules$/, ({ db, body }) => records.publishRule(db, body)],
@@ -183,6 +184,11 @@ function createServer(connection) {
   }
 
   const server = http.createServer(async (req, res) => {
+    // The web version of the app, when it is served from another address. Phones do not need this.
+    if (process.env.ALLOW_ORIGIN) res.setHeader('access-control-allow-origin', process.env.ALLOW_ORIGIN);
+    if (process.env.ALLOW_ORIGIN && req.method === 'OPTIONS') {
+      return res.writeHead(204, { 'access-control-allow-methods': 'GET, POST, PUT, PATCH, DELETE', 'access-control-allow-headers': 'authorization, content-type', 'access-control-max-age': '600' }).end();
+    }
     let status = 200, reply;
     try {
       reply = await answer(req);

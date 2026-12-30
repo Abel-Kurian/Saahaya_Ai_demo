@@ -55,7 +55,7 @@ What you see after signing in depends on your account type. Nobody chooses their
 
 **Other protection.** Five wrong tries lock the name for 30 seconds, doubling up to 15 minutes. The app signs out after 15 minutes without use, and whenever it is closed or reloaded.
 
-**What this does not do.** Accounts live on one device until there is a server. Household records are not encrypted in a browser, so someone with developer tools on an unlocked computer could read them. Use invented families only, for now.
+**What this does not do.** Without a server, accounts live on one device. Household records are not encrypted in a browser, so someone with developer tools on an unlocked computer could read them. Use invented families only, for now.
 
 ## Where records are kept
 
@@ -65,6 +65,22 @@ What you see after signing in depends on your account type. Nobody chooses their
 
 A new device has the scheme list and no families. The 8 sample families are optional: `src/data/seedData.ts` writes them once, and from then on they are ordinary records. The admin can load or remove them in **Settings**. The database itself is not encrypted.
 
+## Using the server
+
+Set `EXPO_PUBLIC_SERVER_URL` to connect the app to the server in `server/`. Without it, everything stays on the device as described above. Steps are in [server/README.md](server/README.md).
+
+With a server:
+
+- Every change is saved on the phone first, then sent. Without internet it waits, and **Settings** shows how many changes are waiting.
+- If two people change different facts about a family, both are kept. If they change the same fact, the app asks which is right.
+- A change the server refuses stays on the phone and is listed with the reason.
+- The last person to sign in can open the app again without internet. Nobody else can sign in on that phone while their changes are unsent.
+- Signing out with everything sent removes the records from the phone.
+- The panchayat admin gets ward totals only, so the app cannot show how many people a rule change affects or who is still to be reached.
+- Aadhaar digits are not asked for or sent.
+
+Its records are kept apart from the ones on a device without a server, in `sahaaya-server.db`. They are not encrypted yet either.
+
 ## What is simulated
 
 
@@ -73,8 +89,8 @@ A new device has the scheme list and no families. The 8 sample families are opti
 | :--- | :--- |
 | SMS reminders | Written to a log, never sent. "Open in SMS" uses the phone's own app |
 | Certificate reading | Photos can be taken or chosen. Automatic reading needs an Android development build with ML Kit; otherwise the text is typed |
-| Sync | Changes queue while offline, but nothing leaves the device |
-| Role limits | Enforced in the app only. A server must enforce them too |
+| Sync | Without a server, changes queue while offline but nothing leaves the device |
+| Role limits | Without a server, enforced in the app only. The server enforces them too |
 
 ## Ranking model
 

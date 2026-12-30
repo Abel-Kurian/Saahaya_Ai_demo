@@ -16,6 +16,8 @@ export function authMessage(error: AuthError, tr: Tr, waitSeconds = 0): string {
     case 'name_missing': return tr('Enter a name.', 'പേര് നൽകുക.');
     case 'last_admin': return tr('This is the only admin account, so it has to stay on.', 'ഇത് ഒരേയൊരു അഡ്മിൻ അക്കൗണ്ടാണ്; നിർത്താനാവില്ല.');
     case 'no_match': return tr('These details don’t match. Check the family code and mobile number, or ask your field officer.', 'വിവരങ്ങൾ യോജിക്കുന്നില്ല. കുടുംബ കോഡും മൊബൈൽ നമ്പറും പരിശോധിക്കുക, അല്ലെങ്കിൽ ഫീൽഡ് ഓഫീസറോട് ചോദിക്കുക.');
+    case 'offline': return tr('The server can’t be reached. Check the internet connection and try again.', 'സെർവറുമായി ബന്ധപ്പെടാനായില്ല. ഇന്റർനെറ്റ് കണക്ഷൻ പരിശോധിച്ച് വീണ്ടും ശ്രമിക്കുക.');
+    case 'failed': return tr('The server did not accept this. Check what you typed.', 'സെർവർ ഇത് സ്വീകരിച്ചില്ല. നൽകിയ വിവരങ്ങൾ പരിശോധിക്കുക.');
     case 'not_allowed': return tr('Your account can’t do that.', 'നിങ്ങളുടെ അക്കൗണ്ടിന് ഇത് ചെയ്യാനാവില്ല.');
   }
 }

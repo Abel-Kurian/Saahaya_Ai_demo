@@ -1,3 +1,4 @@
+import { usesServer } from '../platform/server';
 import { requireOptionalNativeModule } from 'expo';
 import { SqlDatabase } from './sqlStore';
 
@@ -19,5 +20,5 @@ function sqlite(): SqliteModule | null {
 /** Null when expo-sqlite is not installed yet. Throws if it is there but the database will not open. */
 export async function openDatabase(): Promise<SqlDatabase | null> {
   const module = sqlite();
-  return module ? module.openDatabaseAsync('sahaaya.db') : null;
+  return module ? module.openDatabaseAsync(usesServer ? 'sahaaya-server.db' : 'sahaaya.db') : null;
 }

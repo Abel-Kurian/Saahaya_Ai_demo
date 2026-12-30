@@ -45,7 +45,8 @@ function commit(before: AppData, next: Partial<AppData>, today: string, change: 
   const session = before.session;
   if (!session || !can(session.role, change.permission)) return before;
   const now = new Date().toISOString();
-  const queued = !before.isOnline && change.outbox;
+  // With a server, what is waiting is worked out by comparing records instead.
+  const queued = !before.server && !before.isOnline && change.outbox;
   return refreshReminders(
     {
       ...before,
@@ -247,7 +248,7 @@ export function recordReading(data: AppData, today: string, memberId: string, re
     data,
     {
       chronicFollowUps: data.chronicFollowUps.map((c) =>
-        c.memberId === memberId ? { ...c, readings: [...c.readings, { ...reading, on: today }], nextVisit: addDays(today, 30) } : c
+        c.memberId === memberId ? { ...c, readings: [...c.readings, { ...reading, id: newId('rd'), on: today }], nextVisit: addDays(today, 30) } : c
       ),
     },
     today,

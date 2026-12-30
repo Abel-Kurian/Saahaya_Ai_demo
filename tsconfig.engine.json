@@ -15,6 +15,7 @@
     "src/data/**/*",
     "src/store/appData.ts",
     "src/store/actions.ts",
+    "src/sync/sync.ts",
     "src/utils/dates.ts",
     "src/types/**/*",
     "src/auth/accounts.ts",

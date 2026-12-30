@@ -119,7 +119,9 @@ interface Props {
 
 /** Only asks what applies: a child gets vaccine questions, a man is never asked about pregnancy. */
 export function MemberFields({ draft: d, onChange, showErrors, hideName }: Props) {
-  const { today } = useStore();
+  const { data, today } = useStore();
+  // The server does not store Aadhaar digits, so with one they are not asked for.
+  const noAadhaar = !!data.server;
   const { lang, tr } = useLanguage();
   const set = (patch: Partial<MemberDraft>) => onChange({ ...d, ...patch });
   const errors = showErrors ? memberErrors(d, today) : {};
@@ -158,9 +160,9 @@ export function MemberFields({ draft: d, onChange, showErrors, hideName }: Props
       <Field label={tr('Caste category', 'ജാതി വിഭാഗം')} hint={tr('Used only where a scheme’s own rule asks for it.', 'പദ്ധതിയുടെ ചട്ടം ആവശ്യപ്പെടുന്നിടത്ത് മാത്രം ഉപയോഗിക്കുന്നു.')} error={errors.caste && need}>
         <Chips options={opts<CasteCategory>(FIELD_OPTIONS.casteCategory)} value={d.caste} onChange={(caste) => set({ caste })} />
       </Field>
-      <Field label={tr('Aadhaar, last 4 digits', 'ആധാർ, അവസാന 4 അക്കം')} hint={tr('Never write down the full number.', 'മുഴുവൻ നമ്പർ എഴുതരുത്.')} error={errors.aadhaar && tr('Enter exactly 4 digits.', 'കൃത്യം 4 അക്കം.')}>
+      {!noAadhaar && <Field label={tr('Aadhaar, last 4 digits', 'ആധാർ, അവസാന 4 അക്കം')} hint={tr('Never write down the full number.', 'മുഴുവൻ നമ്പർ എഴുതരുത്.')} error={errors.aadhaar && tr('Enter exactly 4 digits.', 'കൃത്യം 4 അക്കം.')}>
         <Input label="Aadhaar" keyboard="numeric" maxLength={4} value={d.aadhaar} onChange={(aadhaar) => set({ aadhaar })} invalid={errors.aadhaar} />
-      </Field>
+      </Field>}
 
       {adult && (
         <>

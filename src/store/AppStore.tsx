@@ -2,8 +2,10 @@ import React, { createContext, useCallback, useContext, useEffect, useMemo, useR
 import { AppState, Platform, View } from 'react-native';
 import { can, Permission, scopeData, Session } from '../engine/permissions';
 import { Account } from '../auth/accounts';
-import { eraseAccounts } from '../auth/service';
+import { eraseAccounts, forgetSignIn } from '../auth/service';
+import { callServer, usesServer } from '../platform/server';
 import { eraseData, loadData, saveData, savedDataUnreadable } from '../storage/offlineStore';
+import { changes, newServerState, sync, unsent } from '../sync/sync';
 import { Language } from '../types/models';
 import { todayISO } from '../utils/dates';
 import { LanguageContext } from '../utils/i18n';
@@ -26,6 +28,11 @@ interface Store {
   loadSamples: () => void;
   removeFamilies: () => void;
   notify: (message: string) => void;
+  /** Changes saved here that the server does not have yet. Always 0 without a server. */
+  waiting: number;
+  syncNow: () => Promise<void>;
+  /** For the panchayat's decisions, which need the server to answer at once. True if it agreed. Null without a server. */
+  ask: ((method: string, path: string, body: unknown, done: string) => Promise<boolean>) | null;
 }
 
 const StoreContext = createContext<Store | null>(null);
@@ -37,7 +44,7 @@ export function useStore(): Store {
 }
 
 export interface Gate {
-  onSignedIn: (account: Account) => void;
+  onSignedIn: (account: Account) => void | Promise<void>;
   /** Adds the sample families to a device that has none. */
   addSamples: () => void;
   /** The family with this card code and phone number, if both are right. */
@@ -46,12 +53,16 @@ export interface Gate {
   onLanguage: (l: Language) => void;
   /** Removes every account and every record from this device. */
   eraseDevice: () => Promise<void>;
+  /** Someone whose changes on this device have not been sent. Nobody else can sign in until they are. */
+  unsent?: { username: string; count: number };
   /** Shown when the app signed someone out by itself. */
   timedOut: boolean;
 }
 
 /** Signs people out after this long without a tap or key press. */
 const IDLE_LIMIT_MS = 15 * 60_000;
+/** How often to look for other people's changes. Anything waiting to be sent is tried every minute. */
+const REFRESH_MS = 5 * 60_000;
 
 interface ProviderProps {
   children: React.ReactNode;
@@ -64,6 +75,13 @@ export function AppStoreProvider({ children, loading, signedOut, toast }: Provid
   const [full, setFull] = useState<AppData | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  /** The newest data, for work that carries on while the screen changes. Every change goes through `change`. */
+  const latest = useRef<AppData | null>(null);
+  const change = useCallback((f: (d: AppData) => AppData) => {
+    if (!latest.current) return;
+    latest.current = f(latest.current);
+    setFull(latest.current);
+  }, []);
 
   const notify = useCallback((text: string) => {
     clearTimeout(timer.current);
@@ -72,7 +90,10 @@ export function AppStoreProvider({ children, loading, signedOut, toast }: Provid
   }, []);
 
   useEffect(() => {
-    loadData().then(setFull);
+    loadData().then((d) => {
+      latest.current = d;
+      setFull(d);
+    });
     return () => clearTimeout(timer.current);
   }, []);
 
@@ -95,7 +116,7 @@ export function AppStoreProvider({ children, loading, signedOut, toast }: Provid
     const check = () => {
       if (Date.now() - lastActive.current < IDLE_LIMIT_MS) return;
       setTimedOut(true);
-      setFull((d) => (d ? { ...d, session: null } : d));
+      change((d) => ({ ...d, session: null }));
     };
     const every = setInterval(check, 15_000);
     // Checked at once when the app comes back, because timers stop in the background.
@@ -106,13 +127,54 @@ export function AppStoreProvider({ children, loading, signedOut, toast }: Provid
       state.remove();
       if (Platform.OS === 'web') document.removeEventListener('keydown', touch);
     };
-  }, [signedIn]);
+  }, [signedIn, change]);
+
+  const running = useRef<Promise<void> | null>(null);
+  const wanted = useRef(false);
+  const lastSync = useRef(0);
+  const syncNow = useCallback((): Promise<void> => {
+    wanted.current = usesServer;
+    running.current ??= (async () => {
+      while (wanted.current) {
+        wanted.current = false;
+        const id = latest.current?.server?.accountId;
+        if (!id) return;
+        // If someone else has signed in meanwhile, the answer is not for them.
+        const result = await sync(() => latest.current!, (f) => change((d) => (d.server?.accountId === id ? f(d) : d)), callServer, () => todayISO());
+        if (latest.current?.server?.accountId !== id) continue;
+        if (result === 'done') lastSync.current = Date.now();
+        if (result === 'signed_out') {
+          await forgetSignIn();
+          const ml = latest.current.language === 'ml';
+          notify(ml ? 'നിങ്ങളുടെ സൈൻ ഇൻ അവസാനിച്ചു. വീണ്ടും സൈൻ ഇൻ ചെയ്യുക.' : 'Your sign-in has ended. Sign in again. Nothing on this device was lost.');
+        }
+        change((d) => ({ ...d, isOnline: result !== 'offline', session: result === 'signed_out' ? null : d.session }));
+      }
+    })().finally(() => (running.current = null));
+    return running.current;
+  }, [change, notify]);
+
+  useEffect(() => {
+    if (!signedIn || !usesServer) return;
+    syncNow();
+    const every = setInterval(() => {
+      const d = latest.current!;
+      if (!d.isOnline || Date.now() - lastSync.current > REFRESH_MS || changes(d).some((c) => !d.server!.problems[c.key])) syncNow();
+    }, 60_000);
+    const state = AppState.addEventListener('change', (s) => s === 'active' && syncNow());
+    return () => {
+      clearInterval(every);
+      state.remove();
+    };
+  }, [signedIn, syncNow]);
+  const soon = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const waiting = useMemo(() => (full ? unsent(full) : 0), [full]);
 
   const today = todayISO(full?.clockOffset ?? 0);
   const session = full?.session ?? null;
   const scoped = useMemo(() => (full && session ? scopeData(full, session) : null), [full, session]);
 
-  const patch = useCallback((change: Partial<AppData>) => setFull((d) => (d ? { ...d, ...change } : d)), []);
+  const patch = useCallback((part: Partial<AppData>) => change((d) => ({ ...d, ...part })), [change]);
   const store = useMemo<Store | null>(() => {
     if (!full || !session || !scoped) return null;
     return {
@@ -121,27 +183,53 @@ export function AppStoreProvider({ children, loading, signedOut, toast }: Provid
       today,
       allowed: (p) => can(session.role, p),
       run: (action, text) => {
-        const next = action(full, today);
-        if (next === full) return;
-        setFull(next);
+        const before = latest.current!;
+        const next = action(before, today);
+        if (next === before) return;
+        change(() => next);
         if (text) notify(text);
+        clearTimeout(soon.current);
+        // Saved on the device first. A short wait lets quick taps go together.
+        if (usesServer) soon.current = setTimeout(syncNow, 1500);
       },
-      signOut: () => patch({ session: null }),
+      signOut: async () => {
+        patch({ session: null });
+        if (!usesServer) return;
+        const ml = full.language === 'ml';
+        const left = unsent(latest.current!) > 0 || (await callServer('POST', '/sign-out', {})).status === 0;
+        if (latest.current?.session) return;
+        if (left) return notify(ml ? 'അയയ്ക്കാത്ത വിവരങ്ങൾ ഈ ഉപകരണത്തിൽ സൂക്ഷിക്കുന്നു. കണക്ഷനുള്ളപ്പോൾ വീണ്ടും സൈൻ ഇൻ ചെയ്യുക.' : 'Signed out. Your records stay on this device until you sign in again with a connection.');
+        // Everything is on the server, so nobody's records are left behind on this device.
+        await forgetSignIn();
+        change((d) => ({ ...createEmptyData(), language: d.language }));
+      },
       setLanguage: (language) => patch({ language }),
       toggleOnline: () => patch({ isOnline: !full.isOnline }),
       advanceDay: (days) => {
         const clockOffset = Math.max(0, full.clockOffset + days);
-        setFull(refreshReminders({ ...full, clockOffset }, todayISO(clockOffset)));
+        change((d) => refreshReminders({ ...d, clockOffset }, todayISO(clockOffset)));
       },
       loadSamples: () =>
-        setFull({
+        change(() => ({
           ...createInitialData(), session, language: full.language,
           auditLog: [{ id: `aud_${Date.now().toString(36)}_samples`, actorRole: session.role, actorName: session.name, action: 'Loaded sample families', details: `Replaced ${full.households.length} households`, timestamp: new Date().toISOString() }, ...full.auditLog],
-        }),
-      removeFamilies: () => setFull(removeFamilies(full, today)),
+        })),
+      removeFamilies: () => change((d) => removeFamilies(d, today)),
       notify,
+      waiting,
+      syncNow,
+      ask: !usesServer ? null : async (method, path, body, done) => {
+        const r = await callServer(method, path, body);
+        const ml = full.language === 'ml';
+        if (r.status === 200) notify(done);
+        else if (r.status === 0) notify(ml ? 'സെർവറുമായി ബന്ധപ്പെടാനായില്ല. ഒന്നും മാറ്റിയിട്ടില്ല.' : 'The server can’t be reached. Nothing was changed.');
+        else if (r.status === 409) notify(ml ? 'മറ്റൊരാൾ ഇത് ആദ്യം മാറ്റി. പുതിയ വിവരം നോക്കി വീണ്ടും ശ്രമിക്കുക.' : 'Someone else changed this first. Look at the new version, then try again.');
+        else notify(ml ? 'സെർവർ ഇത് സ്വീകരിച്ചില്ല. ഒന്നും മാറ്റിയിട്ടില്ല.' : 'The server did not accept this. Nothing was changed.');
+        await syncNow();
+        return r.status === 200;
+      },
     };
-  }, [full, session, scoped, today, notify, patch]);
+  }, [full, session, scoped, today, notify, patch, change, waiting, syncNow]);
 
   if (!full) return <>{loading}</>;
   return (
@@ -157,11 +245,15 @@ export function AppStoreProvider({ children, loading, signedOut, toast }: Provid
         <StoreContext.Provider value={store}>{children}</StoreContext.Provider>
       ) : (
         signedOut({
-          onSignedIn: (a) => {
+          onSignedIn: async (a) => {
             setTimedOut(false);
+            if (usesServer && latest.current?.server?.accountId !== a.id) {
+              change((d) => ({ ...createEmptyData(), language: d.language, server: newServerState(a) }));
+              await syncNow();
+            }
             patch({ session: { accountId: a.id, role: a.role, name: a.name, jobTitle: a.jobTitle, ward: a.ward, householdId: a.householdId } });
           },
-          addSamples: () => setFull((d) => (d && d.households.length === 0 ? { ...createInitialData(), session: d.session, language: d.language } : d)),
+          addSamples: () => change((d) => (d.households.length === 0 ? { ...createInitialData(), session: d.session, language: d.language } : d)),
           findFamily: (code, phone) => {
             const id = (householdFromCode(code) ?? code.trim()).toLowerCase();
             return full.households.find((h) => h.id.toLowerCase() === id && h.phone !== '' && h.phone === phone.trim())?.id;
@@ -172,8 +264,9 @@ export function AppStoreProvider({ children, loading, signedOut, toast }: Provid
             await eraseAccounts();
             await eraseData();
             setTimedOut(false);
-            setFull({ ...createEmptyData(), language: full.language });
+            change((d) => ({ ...createEmptyData(), language: d.language }));
           },
+          unsent: full.server && waiting > 0 ? { username: full.server.username, count: waiting } : undefined,
           timedOut,
         })
       )}

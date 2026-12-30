@@ -16,6 +16,7 @@ import {
   Scheme,
   SchemeAlert,
 } from '../types/models';
+import type { ServerState } from '../sync/sync';
 import { todayISO } from '../utils/dates';
 
 /** Everything the app stores on the device. Due dates, statuses and matches are worked out from this. */
@@ -37,6 +38,8 @@ export interface AppData {
   schemeAlerts: SchemeAlert[];
   outbox: OutboxItem[];
   auditLog: AuditLogEntry[];
+  /** Set when these records belong to someone signed in to the server. */
+  server?: ServerState;
 }
 
 /** Brings reminders up to date. Safe to call as often as needed. */

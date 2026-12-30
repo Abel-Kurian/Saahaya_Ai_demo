@@ -178,7 +178,7 @@ function ScanSheet({ memberId: initial, onClose }: { memberId: string; onClose: 
       [tr('Ration card', 'റേഷൻ കാർഡ്'), parsed.rationCardType && optionLabel(findField('household', 'rationCardType'), parsed.rationCardType, lang)],
       [tr('Yearly income', 'വാർഷിക വരുമാനം'), parsed.annualIncome !== undefined && `₹${parsed.annualIncome.toLocaleString('en-IN')}`],
       [tr('Disability', 'ഭിന്നശേഷി'), parsed.disabilityPct !== undefined && `${parsed.disabilityPct}%`],
-      [tr('Aadhaar ends in', 'ആധാർ അവസാനം'), parsed.aadhaarLast4],
+      [tr('Aadhaar ends in', 'ആധാർ അവസാനം'), !data.server && parsed.aadhaarLast4],
       [tr('Valid until', 'കാലാവധി'), parsed.validUntil && formatDate(parsed.validUntil, lang)],
     ] as [string, string | false | undefined][]
   ).filter((r) => r[1]);

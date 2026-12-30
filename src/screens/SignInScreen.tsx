@@ -1,11 +1,12 @@
 import React, { useEffect, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
-import { Account, AuthError, MIN_PASSWORD } from '../auth/accounts';
+import { Account, AuthError, cleanUsername, MIN_PASSWORD } from '../auth/accounts';
 import { DEMO_ADMIN, DEMO_PASSWORD, DEMO_USERS } from '../auth/demo';
 import { authMessage } from '../auth/messages';
 import { accounts } from '../auth/service';
 import { PasswordInput } from '../components/PasswordInput';
 import { Banner, Button, Card, Check, Field, Icon, Input, Screen, Sheet, Text } from '../components/ui';
+import { usesServer } from '../platform/server';
 import { Gate } from '../store/AppStore';
 import { COLORS, RADIUS, TOUCH } from '../theme';
 import { WelcomeScreen } from './WelcomeScreen';
@@ -23,7 +24,7 @@ export function SignInScreen(gate: Gate) {
 
   const refresh = () => {
     if (!accounts) return setStep('unsupported');
-    accounts.isEmpty().then((empty) => { setStep(empty ? 'setup' : 'signin'); setWelcome(empty); }, () => setStep('unsupported'));
+    accounts.isEmpty().then((empty) => { setStep(empty && !usesServer ? 'setup' : 'signin'); setWelcome(empty); }, () => setStep('unsupported'));
   };
   useEffect(refresh, []);
 
@@ -52,6 +53,7 @@ export function SignInScreen(gate: Gate) {
           <SignIn
             tr={tr}
             timedOut={timedOut}
+            unsent={gate.unsent}
             onSignUp={() => setStep('signup')}
             onErase={async () => { await gate.eraseDevice(); refresh(); }}
             onDone={(account, password) => {
@@ -130,7 +132,7 @@ function SetUp({ tr, onDone, onSamples, onDemo }: { tr: Tr; onDone: (a: Account)
   );
 }
 
-function SignIn({ tr, timedOut, onSignUp, onDone, onErase }: { tr: Tr; timedOut: boolean; onSignUp: () => void; onDone: (a: Account, password: string) => void; onErase: () => Promise<void> }) {
+function SignIn({ tr, timedOut, unsent, onSignUp, onDone, onErase }: { tr: Tr; timedOut: boolean; unsent: Gate['unsent']; onSignUp: () => void; onDone: (a: Account, password: string) => void | Promise<void>; onErase: () => Promise<void> }) {
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [message, setMessage] = useState('');
@@ -144,10 +146,14 @@ function SignIn({ tr, timedOut, onSignUp, onDone, onErase }: { tr: Tr; timedOut:
 
   const signIn = async (name: string, secret: string) => {
     if (busy || !name.trim() || !secret) return;
+    if (unsent && cleanUsername(name) !== unsent.username) {
+      return setMessage(tr(`${unsent.username} has ${unsent.count} unsent ${unsent.count === 1 ? 'change' : 'changes'} on this device. They must sign in with a connection first, so nothing is lost.`, `${unsent.username} വരുത്തിയ ${unsent.count} മാറ്റങ്ങൾ അയച്ചിട്ടില്ല. ഒന്നും നഷ്ടപ്പെടാതിരിക്കാൻ അവർ ആദ്യം കണക്ഷനോടെ സൈൻ ഇൻ ചെയ്യണം.`));
+    }
     setBusy(true);
     const result = await accounts!.signIn(name, secret);
+    if (result.ok) await onDone(result.account, secret);
     setBusy(false);
-    if (result.ok) return onDone(result.account, secret);
+    if (result.ok) return;
     setPassword('');
     setMessage(authMessage(result.error, tr, result.waitSeconds));
   };
@@ -163,14 +169,14 @@ function SignIn({ tr, timedOut, onSignUp, onDone, onErase }: { tr: Tr; timedOut:
         <PasswordInput label={tr('Password', 'പാസ്‌വേഡ്')} showLabel={tr('Show password', 'പാസ്‌വേഡ് കാണിക്കുക')} value={password} onChange={setPassword} onSubmit={submit} />
       </Field>
       <Button label={busy ? tr('Checking', 'പരിശോധിക്കുന്നു') : tr('Sign in', 'സൈൻ ഇൻ')} disabled={busy || !username.trim() || !password} onPress={submit} />
-      <View style={{ marginTop: 10 }}><Button kind="secondary" label={tr('New here? Sign up', 'പുതിയ ആളാണോ? സൈൻ അപ്പ്')} onPress={onSignUp} /></View>
+      <View style={{ marginTop: 10 }}><Button kind="secondary" label={tr('New here? Sign up', 'പുതിയ ആളാണോ? സൈൻ അപ്പ്')} disabled={!!unsent} onPress={onSignUp} /></View>
       <View style={{ marginTop: 8 }}><Button kind="quiet" label={tr('Can’t sign in?', 'സൈൻ ഇൻ ചെയ്യാനാവുന്നില്ലേ?')} onPress={() => setHelp(true)} /></View>
 
       <Sheet visible={help} onClose={() => setHelp(false)} title={tr('Can’t sign in?', 'സൈൻ ഇൻ ചെയ്യാനാവുന്നില്ലേ?')}>
         <Text style={{ marginBottom: 10 }}>{tr('Families: ask your field officer for a new password.', 'കുടുംബങ്ങൾ: ഫീൽഡ് ഓഫീസറോട് പുതിയ പാസ്‌വേഡ് ചോദിക്കുക.')}</Text>
         <Text style={{ marginBottom: 20 }}>{tr('Field officers and the Health Inspector: ask the panchayat admin.', 'ഫീൽഡ് ഓഫീസർമാരും ഹെൽത്ത് ഇൻസ്പെക്ടറും: പഞ്ചായത്ത് അഡ്മിനോട് ചോദിക്കുക.')}</Text>
-        <Text v="heading">{tr('The admin password is lost', 'അഡ്മിൻ പാസ്‌വേഡ് നഷ്ടപ്പെട്ടു')}</Text>
-        <Text style={{ marginTop: 4, marginBottom: 12 }}>{tr('Passwords can’t be recovered, because the app never keeps them. You can erase this device and start again. Every account and every household record on it will be gone.', 'പാസ്‌വേഡ് വീണ്ടെടുക്കാനാവില്ല. ഈ ഉപകരണം മായ്ച്ച് വീണ്ടും തുടങ്ങാം; എല്ലാ അക്കൗണ്ടുകളും കുടുംബ വിവരങ്ങളും നഷ്ടപ്പെടും.')}</Text>
+        <Text v="heading">{usesServer ? tr('Clear this device', 'ഈ ഉപകരണം മായ്ക്കുക') : tr('The admin password is lost', 'അഡ്മിൻ പാസ്‌വേഡ് നഷ്ടപ്പെട്ടു')}</Text>
+        <Text style={{ marginTop: 4, marginBottom: 12 }}>{usesServer ? tr('This removes every record from this device. What was already sent stays on the server. Changes that were not sent will be lost.', 'ഈ ഉപകരണത്തിലെ എല്ലാ വിവരങ്ങളും മായ്ക്കും. അയച്ചവ സെർവറിലുണ്ടാകും. അയയ്ക്കാത്ത മാറ്റങ്ങൾ നഷ്ടപ്പെടും.') : tr('Passwords can’t be recovered, because the app never keeps them. You can erase this device and start again. Every account and every household record on it will be gone.', 'പാസ്‌വേഡ് വീണ്ടെടുക്കാനാവില്ല. ഈ ഉപകരണം മായ്ച്ച് വീണ്ടും തുടങ്ങാം; എല്ലാ അക്കൗണ്ടുകളും കുടുംബ വിവരങ്ങളും നഷ്ടപ്പെടും.')}</Text>
         <Field label={tr('Type ERASE to confirm', 'ഉറപ്പാക്കാൻ ERASE എന്ന് ടൈപ്പ് ചെയ്യുക')}><Input username label={tr('Type ERASE', 'ERASE')} value={confirm} onChange={setConfirm} /></Field>
         <Button kind="danger" label={tr('Erase this device', 'ഉപകരണം മായ്ക്കുക')} disabled={confirm.trim().toUpperCase() !== 'ERASE'} onPress={async () => { setHelp(false); await onErase(); }} />
       </Sheet>
@@ -191,7 +197,7 @@ function SignIn({ tr, timedOut, onSignUp, onDone, onErase }: { tr: Tr; timedOut:
 }
 
 /** A citizen joins a family that a field officer has already registered. */
-function SignUp({ tr, findFamily, onBack, onDone }: { tr: Tr; findFamily: Gate['findFamily']; onBack: () => void; onDone: (a: Account) => void }) {
+function SignUp({ tr, findFamily, onBack, onDone }: { tr: Tr; findFamily: Gate['findFamily']; onBack: () => void; onDone: (a: Account) => void | Promise<void> }) {
   const [code, setCode] = useState('');
   const [phone, setPhone] = useState('');
   const [name, setName] = useState('');
@@ -206,9 +212,10 @@ function SignUp({ tr, findFamily, onBack, onDone }: { tr: Tr; findFamily: Gate['
     if (busy || !ready) return;
     if (password !== again) return setMessage(tr('The two passwords are different.', 'രണ്ട് പാസ്‌വേഡുകളും ഒന്നല്ല.'));
     setBusy(true);
-    const result = await accounts!.signUp({ name, username, password }, findFamily(code, phone));
+    const result = await accounts!.signUp({ name, username, password }, findFamily(code, phone), { code, phone });
+    if (result.ok) await onDone(result.account);
     setBusy(false);
-    if (result.ok) return onDone(result.account);
+    if (result.ok) return;
     setMessage(authMessage(result.error, tr, result.waitSeconds));
   };
 

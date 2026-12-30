@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { Button, Card, Chips, Fold, Icon, IconName, PageHeader, Row, Screen, Section, Sheet, Text } from '../components/ui';
 import { AccountList } from '../components/AccountSheets';
+import { ServerLog, SyncPanel } from '../components/SyncPanel';
 import { NewPassword } from './SignInScreen';
 import { getHybridModelMetadata, ModelMetrics } from '../engine/mlRanker';
 import { simulateSync } from '../store/actions';
@@ -21,7 +22,8 @@ export function SettingsScreen({ links, onGo }: Props) {
   const { lang, tr } = useLanguage();
   const [confirm, setConfirm] = useState<'samples' | 'remove' | null>(null);
   const [changing, setChanging] = useState(false);
-  const writes = session.role === 'ASHA';
+  const server = !!data.server;
+  const writes = session.role === 'ASHA' && !server;
 
   return (
     <Screen narrow>
@@ -38,6 +40,8 @@ export function SettingsScreen({ links, onGo }: Props) {
           ))}
         </Card>
       )}
+
+      {server && <SyncPanel />}
 
       <Section title={tr('Your password', 'നിങ്ങളുടെ പാസ്‌വേഡ്')}>
         <Button kind="secondary" icon="key-outline" label={tr('Change password', 'പാസ്‌വേഡ് മാറ്റുക')} onPress={() => setChanging(true)} />
@@ -70,7 +74,8 @@ export function SettingsScreen({ links, onGo }: Props) {
 
       {allowed('audit.view') && <ModelCard />}
 
-      {allowed('audit.view') && (
+      {allowed('audit.view') && server && <ServerLog />}
+      {allowed('audit.view') && !server && (
         <Fold title={tr('Audit log', 'മാറ്റങ്ങളുടെ രേഖ')} note={tr('Every change, newest first', 'എല്ലാ മാറ്റങ്ങളും, പുതിയത് ആദ്യം')}>
             {data.auditLog.length === 0 && <Text v="small" style={{ padding: 16 }}>{tr('No changes yet.', 'മാറ്റങ്ങളില്ല.')}</Text>}
             {data.auditLog.slice(0, 15).map((a, i) => (
@@ -83,7 +88,7 @@ export function SettingsScreen({ links, onGo }: Props) {
         </Fold>
       )}
 
-      <Fold first={!writes && !allowed('audit.view')} title={tr('Demonstration', 'ഡെമോ')} note={`${tr('Demo date', 'ഡെമോ തീയതി')}: ${formatDate(today, lang)}`}>
+      {!server && <Fold first={!writes && !allowed('audit.view')} title={tr('Demonstration', 'ഡെമോ')} note={`${tr('Demo date', 'ഡെമോ തീയതി')}: ${formatDate(today, lang)}`}>
         <View style={styles.inside}>
           <Row wrap style={{ justifyContent: 'space-between' }}>
             <View style={{ flexShrink: 1 }}>
@@ -96,9 +101,9 @@ export function SettingsScreen({ links, onGo }: Props) {
             </Row>
           </Row>
         </View>
-      </Fold>
+      </Fold>}
 
-      {session.role === 'ADMIN' && (
+      {session.role === 'ADMIN' && !server && (
         <Fold title={tr('Records on this device', 'ഈ ഉപകരണത്തിലെ വിവരങ്ങൾ')} note={`${tr(`${data.households.length} families and ${data.members.length} people`, `${data.households.length} കുടുംബങ്ങൾ, ${data.members.length} പേർ`)}. ${usesSqlite() ? tr('Kept in an SQLite database on this phone.', 'ഈ ഫോണിലെ SQLite ഡാറ്റാബേസിൽ.') : tr('Kept in this device’s app storage.', 'ഈ ഉപകരണത്തിന്റെ സ്റ്റോറേജിൽ.')}`}>
           <Row wrap style={styles.inside}>
             <Button kind="secondary" icon="refresh" label={tr('Load sample families', 'സാമ്പിൾ കുടുംബങ്ങൾ ചേർക്കുക')} onPress={() => setConfirm('samples')} />

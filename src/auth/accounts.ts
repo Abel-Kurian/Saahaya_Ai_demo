@@ -51,7 +51,7 @@ export interface AuthDeps {
   now: () => number;
 }
 
-export type AuthError = 'wrong' | 'locked' | 'disabled' | 'username_taken' | 'username_invalid' | 'password_short' | 'password_common' | 'password_same' | 'name_missing' | 'not_allowed' | 'last_admin' | 'no_match';
+export type AuthError = 'wrong' | 'locked' | 'disabled' | 'username_taken' | 'username_invalid' | 'password_short' | 'password_common' | 'password_same' | 'name_missing' | 'not_allowed' | 'last_admin' | 'no_match' | 'offline' | 'failed';
 export type AuthResult<T> = ({ ok: true } & T) | { ok: false; error: AuthError; waitSeconds?: number };
 
 export const MIN_PASSWORD = 8;
@@ -103,7 +103,24 @@ export interface NewAccount {
   householdId?: string;
 }
 
-export class AccountService {
+/** What the screens use, whether accounts are kept on this device or by the server. */
+export interface AccountsApi {
+  isEmpty(): Promise<boolean>;
+  isDemo(): Promise<boolean>;
+  setUp(admin: Omit<NewAccount, 'role'>, extras?: Omit<NewAccount, 'password'>[], demo?: boolean): Promise<AuthResult<{ account: Account }>>;
+  signIn(username: string, password: string): Promise<AuthResult<{ account: Account }>>;
+  signUp(input: { name: string; username: string; password: string }, householdId: string | undefined, typed: { code: string; phone: string }): Promise<AuthResult<{ account: Account }>>;
+  changePassword(accountId: string, current: string, next: string): Promise<AuthResult<{ account: Account }>>;
+  /** Null when the list could not be fetched. */
+  list(actor: Account): Promise<Account[] | null>;
+  /** `password` is returned when the server chose it. */
+  create(actor: Account, input: NewAccount): Promise<AuthResult<{ account: Account; password?: string }>>;
+  reset(actor: Account, accountId: string): Promise<AuthResult<{ password: string }>>;
+  setDisabled(actor: Account, accountId: string, disabled: boolean): Promise<AuthResult<object>>;
+  temporaryPassword(): string;
+}
+
+export class AccountService implements AccountsApi {
   /** Changes run one after another, so two quick taps cannot overwrite each other. */
   private queue: Promise<unknown> = Promise.resolve();
 
@@ -146,6 +163,19 @@ export class AccountService {
 
   async isDemo(): Promise<boolean> {
     return (await this.load()).demo === true;
+  }
+
+  /** Keeps only this person, so they can open their own records without internet. The server checked the password. */
+  remember(account: Account, password: string): Promise<void> {
+    return this.exclusive(async () => this.save({ accounts: [{ ...account, credential: await this.hash(password) }], failures: {} }));
+  }
+
+  async remembers(username: string): Promise<boolean> {
+    return (await this.load()).accounts.some((a) => a.username === cleanUsername(username));
+  }
+
+  forget(): Promise<void> {
+    return this.exclusive(() => this.save({ accounts: [], failures: {} }));
   }
 
   async list(actor: Account): Promise<Account[]> {

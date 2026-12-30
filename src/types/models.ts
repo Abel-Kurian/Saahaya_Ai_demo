@@ -263,6 +263,8 @@ export interface ReminderLog {
 }
 
 export interface ChronicReading {
+  /** Lets the server store a reading once even if it is sent twice. */
+  id?: string;
   on: string;
   systolic?: number;
   diastolic?: number;

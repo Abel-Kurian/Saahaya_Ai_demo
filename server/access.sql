@@ -86,6 +86,8 @@ create policy see on applications for select using (can_see(household_id));
 create policy add on applications for insert with check (can_edit(household_id));
 create policy change on applications for update using (can_edit(household_id));
 create policy see on application_steps for select using (exists (select 1 from applications a where a.id = application_id));
+-- A stage undone and reached again gets its new date.
+create policy fix on application_steps for update using (exists (select 1 from applications a where a.id = application_id and can_edit(a.household_id)));
 create policy add on application_steps for insert with check (exists (select 1 from applications a where a.id = application_id and can_edit(a.household_id)));
 
 create policy see on grievances for select using (
@@ -164,6 +166,7 @@ revoke all on credentials, sessions, failed_tries from sahaaya_server;
 grant insert, update on households, members, applications, schemes to sahaaya_server;
 grant insert, update, delete on member_documents, vaccine_doses, pregnancy_visits, follow_ups to sahaaya_server;
 grant insert on readings, application_steps, scheme_rules, grievances, accounts to sahaaya_server;
+grant update (reached_on) on application_steps to sahaaya_server;
 grant update (effective_to) on scheme_rules to sahaaya_server;
 grant update (status, assigned_to, closed_on, resolution) on grievances to sahaaya_server;
 grant update (name, job_title, ward_id, disabled) on accounts to sahaaya_server;

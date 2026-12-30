@@ -1,6 +1,6 @@
 # Sahaaya server
 
-The PostgreSQL database (stage 1) and the program that phones will talk to (stage 2). The app does not use this yet.
+The PostgreSQL database (stage 1) the program that phones talk to (stage 2), and tests that run the app's own syncing against it (stage 3).
 
 | File | What it does |
 | :--- | :--- |
@@ -14,6 +14,7 @@ The PostgreSQL database (stage 1) and the program that phones will talk to (stag
 | `sample.cjs` | The app's scheme list and invented families |
 | `test/access.test.cjs` | Asks PostgreSQL for records that each role should not reach |
 | `test/server.test.cjs` | Uses and attacks the running server over HTTP |
+| `test/sync.test.cjs` | Several pretend phones: offline work, lost answers, clashes, refusals |
 
 ```bash
 npm install
@@ -25,6 +26,17 @@ npm start       # http://127.0.0.1:4000, reachable from this computer only
 If PostgreSQL is not in `D:/PostgreSql/bin`, set `PG_BIN` to its `bin` folder before `npm test`.
 
 Setup writes the server's own login to `.env.local`, which git ignores. Never share or commit it.
+
+## Connecting the app
+
+In the project folder, make a file called `.env.local` with the server's address, then restart `npx expo start`. Git ignores this file.
+
+| Trying it in | `.env.local` in the project folder | Start the server with (PowerShell, in `server`) |
+| :--- | :--- | :--- |
+| A browser on this computer | `EXPO_PUBLIC_SERVER_URL=http://127.0.0.1:4000` | `$env:ALLOW_ORIGIN='http://localhost:8081'; npm start` |
+| A phone on the same Wi-Fi | `EXPO_PUBLIC_SERVER_URL=http://<this computer's address>:4000` | `$env:HOST='0.0.0.0'; npm start` |
+
+Both are for invented families only: plain `http` can be read by others on the network. A released app refuses any address that is not `https`. Delete the line to go back to using the app without a server.
 
 ## Who sees what
 
@@ -53,7 +65,7 @@ Everything is JSON. Send `Authorization: Bearer <token>` after signing in. Probl
 | `POST /sign-in`, `/sign-up`, `/sign-out`, `/password` | Signing in and passwords |
 | `GET /me`, `GET /records` | Who is signed in, and everything they may see |
 | `PUT /households/:id`, `/members/:id`, `/follow-ups/:id`, `/applications/:id` | Saves a whole record. Send the `version` last seen, or none if it is new |
-| `PUT /members/:id/documents`, `/doses`, `/visits`, `/readings` | Adds or changes one entry. `DELETE .../:key` removes it, except readings |
+| `PUT /members/:id/documents`, `/doses`, `/visits`, `/readings` | Adds or changes one entry. `DELETE .../:key` removes it, except readings. `DELETE /follow-ups/:id` too |
 | `POST /grievances`, `PATCH /grievances/:id` | Raises, assigns or resolves a complaint |
 | `POST /rules` | Publishes a new version of a scheme's rule. The old one is kept |
 | `GET` and `POST /accounts`, `PATCH /accounts/:id`, `POST /accounts/:id/reset` | Accounts and temporary passwords |
@@ -63,4 +75,4 @@ If someone else changed a record first, the answer is 409 with their copy, and n
 
 ## Not here yet
 
-HTTPS (needed before a phone connects for real). Behind a hosting company's proxy, the limit per address also needs the visitor's real address. Then syncing with the app (stage 3), and encryption, backups and a record of who viewed what (stage 4). Use invented families only until those are done.
+HTTPS (needed before a phone connects for real). Behind a hosting company's proxy, the limit per address also needs the visitor's real address. Then encryption, backups and a record of who viewed what (stage 4). Use invented families only until those are done.

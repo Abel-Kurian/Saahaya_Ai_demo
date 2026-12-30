@@ -120,8 +120,9 @@ const GROUPS: { key: RuleGroup; en: string; ml: string; noteEn: string; noteMl: 
 ];
 
 function RuleEditor({ scheme, isNew, onBack, onPublished }: { scheme: Scheme; isNew: boolean; onBack: () => void; onPublished: () => void }) {
-  const { data, today, run } = useStore();
+  const { data, today, run, ask } = useStore();
   const { lang, tr } = useLanguage();
+  const [busy, setBusy] = useState(false);
   const versions = data.rules.filter((r) => r.schemeId === scheme.id).sort((a, b) => b.version - a.version);
   const current = activeRuleFor(scheme.id, data.rules, today);
   const base: EligibilityRule = current ?? versions[0] ?? {
@@ -147,6 +148,18 @@ function RuleEditor({ scheme, isNew, onBack, onPublished }: { scheme: Scheme; is
     () => compareRules(scheme, current, draft.active ? finished : undefined, data.households, data.members, today),
     [scheme, current, finished, draft.active, data.households, data.members, today]
   );
+  const publish = async () => {
+    const done = tr(`${scheme.name} published`, `${scheme.nameMl} പ്രസിദ്ധീകരിച്ചു`);
+    setBusy(true);
+    const { all, any, none, docs, urgency, active, effectiveFrom } = finished;
+    const agreed = !ask || (await ask('POST', '/rules', { scheme, rule: { all, any, none, docs, urgency, active, effectiveFrom }, basedOn: versions[0]?.version ?? 0 }, done));
+    setBusy(false);
+    setConfirming(false);
+    if (!agreed) return;
+    if (!ask) run((d, t) => publishRule(d, t, finished, scheme), done);
+    onPublished();
+    if (!isNew) onBack();
+  };
   const setGroup = (g: RuleGroup, list: RuleCondition[]) => setDraft({ ...draft, [g]: list });
   const shape = (r: EligibilityRule) => JSON.stringify([r.active, r.docs, r.urgency, ...(['all', 'any', 'none'] as const).map((g) => (r[g] ?? []).map((c) => [c.scope, c.field, c.op, c.value]))]);
   const changed = isNew || !current || shape(draft) !== shape(fresh(base));
@@ -180,8 +193,9 @@ function RuleEditor({ scheme, isNew, onBack, onPublished }: { scheme: Scheme; is
           </Section>
         </View>
         <View>
-          <Section title={tr('If you publish this', 'ഇത് പ്രസിദ്ധീകരിച്ചാൽ')} note={tr(`Checked against all ${data.households.length} households`, `എല്ലാ ${data.households.length} കുടുംബങ്ങളും പരിശോധിച്ചു`)}>
-            <Card>
+          {/* The server gives the admin no family records, so there is nothing to count here. */}
+          <Section title={tr('If you publish this', 'ഇത് പ്രസിദ്ധീകരിച്ചാൽ')} note={ask ? tr('It applies to every family in the panchayat.', 'പഞ്ചായത്തിലെ എല്ലാ കുടുംബങ്ങൾക്കും ബാധകമാകും.') : tr(`Checked against all ${data.households.length} households`, `എല്ലാ ${data.households.length} കുടുംബങ്ങളും പരിശോധിച്ചു`)}>
+            {!ask && <Card>
               {(
                 [
                   [tr('People eligible', 'അർഹരായവർ'), impact.eligibleNow.length, COLORS.ink],
@@ -194,7 +208,7 @@ function RuleEditor({ scheme, isNew, onBack, onPublished }: { scheme: Scheme; is
                   <Text v="heading" color={color} style={{ fontSize: 18 }}>{n}</Text>
                 </Row>
               ))}
-            </Card>
+            </Card>}
             <Field label={tr('Takes effect on', 'പ്രാബല്യത്തിൽ വരുന്നത്')} error={!startOk ? tr('Enter today or a later date.', 'ഇന്നോ അതിനു ശേഷമോ ഉള്ള തീയതി.') : undefined}><Input label="Start date" placeholder="DD/MM/YYYY" value={startText} onChange={setStartText} invalid={!startOk} /></Field>
             <Field label={tr('Urgency', 'അടിയന്തരത')}><Chips options={[{ value: '3', label: tr('High', 'ഉയർന്നത്') }, { value: '2', label: tr('Normal', 'സാധാരണ') }, { value: '1', label: tr('Low', 'കുറഞ്ഞത്') }]} value={String(draft.urgency)} onChange={(u) => setDraft({ ...draft, urgency: Number(u) as 1 | 2 | 3 })} /></Field>
             {!isNew && <Field label={tr('Offer this scheme', 'ഈ പദ്ധതി നൽകുക')} hint={tr('Choose No to switch it off for everyone.', '“അല്ല” എങ്കിൽ എല്ലാവർക്കും നിർത്തും.')}><YesNo label="active" allowUnknown={false} value={draft.active} onChange={(v) => setDraft({ ...draft, active: !!v })} /></Field>}
@@ -227,12 +241,12 @@ function RuleEditor({ scheme, isNew, onBack, onPublished }: { scheme: Scheme; is
         footer={
           <>
             <Button grow kind="secondary" label={tr('Keep editing', 'തിരുത്തൽ തുടരുക')} onPress={() => setConfirming(false)} />
-            <Button grow label={tr('Publish rule', 'പ്രസിദ്ധീകരിക്കുക')} onPress={() => { run((d, t) => publishRule(d, t, finished, scheme), tr(`${scheme.name} published`, `${scheme.nameMl} പ്രസിദ്ധീകരിച്ചു`)); setConfirming(false); onPublished(); if (!isNew) onBack(); }} />
+            <Button grow label={tr('Publish rule', 'പ്രസിദ്ധീകരിക്കുക')} disabled={busy} onPress={publish} />
           </>
         }
       >
         <Text>
-          {tr(
+          {ask ? tr(`${scheme.name} will change from ${formatDate(finished.effectiveFrom)} for every family in the panchayat. The old version is kept.`, `${scheme.nameMl} ${formatDate(finished.effectiveFrom, 'ml')} മുതൽ പഞ്ചായത്തിലെ എല്ലാ കുടുംബങ്ങൾക്കും മാറും. പഴയ പതിപ്പ് സൂക്ഷിക്കും.`) : tr(
             `${scheme.name} will change from ${formatDate(finished.effectiveFrom)}. ${impact.newlyEligible.length} people become eligible and ${impact.noLongerEligible.length} stop being eligible. Field officers see the change at once, and the old version is kept.`,
             `${scheme.nameMl} ${formatDate(finished.effectiveFrom, 'ml')} മുതൽ മാറും. ${impact.newlyEligible.length} പേർ അർഹരാകും, ${impact.noLongerEligible.length} പേർക്ക് അർഹത നഷ്ടപ്പെടും. പഴയ പതിപ്പ് സൂക്ഷിക്കും.`
           )}

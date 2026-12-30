@@ -38,6 +38,8 @@ const VERSIONED = {
   applications: { table: 'applications', fields: APPLICATION, onAdd: { panchayat_id: 'my_panchayat()' } },
 };
 
+const STAGES = ['recommended', 'applied', 'verified', 'sanctioned', 'paid'];
+
 /** Lists that hang off a person. Sending the same entry twice stores it once. */
 const LISTS = {
   documents: { table: 'member_documents', key: 'type', fields: { type: 'type', certificateNo: 'certificate_no', validUntil: 'valid_until', source: 'source', addedOn: 'added_on' } },
@@ -108,7 +110,8 @@ async function save(db, kind, id, body) {
     if (!Array.isArray(body.history)) throw new Refused(400, 'bad_request');
     for (const step of body.history) {
       checkValue('done_on', step?.on);
-      await db.query('insert into application_steps values ($1, $2, $3) on conflict do nothing', [id, step?.status, step?.on]);
+      await db.query(
+        'insert into application_steps values ($1, $2, $3) on conflict (application_id, status) do update set reached_on = excluded.reached_on where application_steps.reached_on <> excluded.reached_on', [id, step?.status, step?.on]);
     }
   }
   return { id, version: done.rows[0].version };
@@ -130,6 +133,13 @@ async function removeFromList(db, list, memberId, key) {
   const { table, key: column, addOnly } = LISTS[list];
   if (addOnly) throw new Refused(404, 'not_found');
   const { rowCount } = await db.query(`delete from ${table} where member_id = $1 and ${column}::text = $2`, [memberId, key]);
+  if (!rowCount) throw new Refused(404, 'not_found');
+  return { ok: true };
+}
+
+/** Removed when a person no longer has a long-term condition. Their readings stay. */
+async function removeFollowUp(db, id) {
+  const { rowCount } = await db.query('delete from follow_ups where id = $1', [id]);
   if (!rowCount) throw new Refused(404, 'not_found');
   return { ok: true };
 }
@@ -224,11 +234,13 @@ async function everything(db, role) {
       }));
     } else {
       const documents = await listOf('documents', 'type');
-      const steps = group(await all('select * from application_steps order by reached_on, status'), 'application_id', (r) => ({ status: r.status, on: r.reached_on }));
+      const steps = group(await all('select * from application_steps'), 'application_id', (r) => ({ status: r.status, on: r.reached_on }));
+      // A stage that was undone stays in the table, but is not part of the history until it is reached again.
+      const history = (a) => (steps.get(a.id) ?? []).filter((s) => STAGES.indexOf(s.status) <= STAGES.indexOf(a.status)).sort((x, y) => STAGES.indexOf(x.status) - STAGES.indexOf(y.status));
       out.households = (await all('select h.*, w.name as ward, p.name as panchayat from households h join wards w on w.id = h.ward_id join panchayats p on p.id = h.panchayat_id order by h.head_name'))
         .map((r) => ({ ...toRecord(HOUSEHOLD, r), ward: r.ward, panchayat: r.panchayat, updatedAt: r.updated_at }));
       out.members = (await all('select * from members order by dob')).map((r) => ({ ...toRecord(MEMBER, r), ...care(r.id), documents: documents.get(r.id) ?? [] }));
-      out.applications = (await all('select * from applications order by id')).map((r) => ({ ...toRecord(APPLICATION, r), history: steps.get(r.id) ?? [] }));
+      out.applications = (await all('select * from applications order by id')).map((r) => ({ ...toRecord(APPLICATION, r), history: history(r) }));
     }
   }
   if (role !== 'HI') {
@@ -240,4 +252,4 @@ async function everything(db, role) {
   return out;
 }
 
-module.exports = { Refused, VERSIONED, LISTS, isRecord, save, putInList, removeFromList, addGrievance, updateGrievance, publishRule, everything };
+module.exports = { Refused, VERSIONED, LISTS, isRecord, save, putInList, removeFromList, removeFollowUp, addGrievance, updateGrievance, publishRule, everything };
