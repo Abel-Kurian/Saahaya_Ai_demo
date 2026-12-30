@@ -1,3 +1,5 @@
+import type { HelplineId } from '../engine/helplines';
+
 export type UserRole = 'ASHA' | 'HI' | 'ADMIN' | 'CITIZEN';
 export type Language = 'en' | 'ml';
 
@@ -328,5 +330,9 @@ export interface ChatMessage {
   sender: 'user' | 'bot';
   text: string;
   tag?: ChatTag;
+  /** Helplines to show as call buttons. */
+  calls?: HelplineId[];
+  /** Questions to show as buttons under the newest reply. */
+  asks?: string[];
   timestamp: string;
 }

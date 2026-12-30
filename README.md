@@ -38,7 +38,7 @@ npm run review-sheets  # rebuilds the sheets in docs/review
 - **Rules decide eligibility.** 19 Kerala and central schemes, each with a versioned rule. Every result is eligible, not eligible, or needs more information, with the reason for each condition.
 - **One visit plan.** Late care, missing documents, stuck applications and unanswered questions are grouped by household, most urgent first.
 - **Care schedule.** Vaccines from the national schedule, antenatal visits, chronic-care visits and refills. Family a week before, ASHA worker after 3 days, Health Inspector after 7.
-- **Assistant.** Answers from one household's records in English or Malayalam. It does not decide eligibility or give medical advice, and sends emergencies to 108.
+- **Assistant.** Understands questions typed in English, Malayalam or Malayalam in English letters, and answers from one household's records. It explains schemes, follows the conversation, and offers call buttons for help. It does not decide eligibility or give medical advice.
 
 ## Accounts and passwords
 
@@ -94,6 +94,27 @@ Version 1 reported 92% accuracy against 68% for rules. Its labels came from a fi
 
 Caste is not an input. Where a scheme gives priority by caste, its rule says so openly.
 
+## The assistant's language model
+
+A small model on the phone works out two things: what a message is for (25 kinds, such as "documents", "complaint" or "emergency") and which scheme it is about. **It picks the question, never the answer.** Every fact in a reply comes from the scheme list or the family's records, so it cannot make up an amount or a rule. It needs no internet and is not a generative AI.
+
+It is trained on 1,750 example phrases, filled in with the scheme catalogue to make about 15,700 messages. Two softmax classifiers read whole words, word pairs, pieces of words (for spelling mistakes) and word groups (so "cobra" counts as "snake").
+
+Scored once on 76 questions written before the last changes and never trained on:
+
+| | Keyword version before | Now |
+| :--- | :--- | :--- |
+| Answers about the right scheme | 9 of 24 | 21 of 24 |
+| Danger messages caught | 0 of 20 | 19 of 20 |
+| False alarms | 0 of 56 | 2 of 56 |
+| Purpose understood | not measured | 82% |
+
+The questions were made up by the same author as the training phrases, so real people will be harder. Collect real questions from ASHA workers and families, with consent, before relying on it. The missed message and one false alarm were fixed afterwards.
+
+**Danger words are also checked by fixed lists**, so the model can add an emergency but never remove one. No system like this catches everything.
+
+To teach it something, add phrases to `ml/chat/trainingPhrases.cjs` or `morePhrases.cjs` and run `npm run train-chatbot`. A scheme the admin adds in the app is matched by its name, without retraining. Helpline numbers are in `src/engine/helplines.ts`.
+
 ## Scheme facts
 
 All 19 schemes were compared with public web sources on 29 December 2026. Some of those are news or finance sites rather than government orders, so the panchayat still has to confirm them. `docs/review/schemes.html` is the sheet for that.
@@ -114,7 +135,9 @@ src/auth/                    Accounts and password checks
 src/platform/                Camera, printing and other phone features
 src/store/                   Saved data and every action that changes it
 src/screens/, src/components/  Interface
-ml/trainHybridRanker.cjs     Model training
+src/engine/nlu/              The assistant's language model
+ml/trainHybridRanker.cjs     Scheme ranking model training
+ml/trainChatbot.cjs, ml/chat/  Assistant training, phrases and held-out questions
 tests/                       Automated tests
 ```
 

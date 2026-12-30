@@ -36,6 +36,10 @@ Modules refer to the 12 modules on slides 37-42.
 [x] Reminders (M8)              7 days before / +3 / +7 chain. Never sent twice. Follows SMS consent.
                                 Written to a log; nothing is really sent yet.
 [x] Assistant (M10)             Sees one household only. 108 and Tele-MANAS (14416) for emergencies.
+                                Trained language model: English, Malayalam and Manglish; follow-up
+                                questions; call buttons. 82% of unseen questions understood.
+                                [ ] Collect 200 real questions from ASHA workers and families, then
+                                    retrain and score again. Have a Malayalam speaker check the replies.
 [x] Grievances (M11)            Raise, assign, close with an outcome the family can read.
 [x] Ward overview (M12)         Totals only, no names. Scheme gaps, ward coverage, workload.
 [x] Registration (M1)           Three steps, consent first, "not asked" kept apart from "no".

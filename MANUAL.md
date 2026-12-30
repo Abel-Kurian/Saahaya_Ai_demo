@@ -62,11 +62,17 @@ Sign in as `rajan`, then open **Assistant**:
 
 | Type | Expect |
 | :--- | :--- |
-| Explain Widow Pension | Amount, documents, where to apply |
-| Am I eligible for widow pension? | Declines to decide |
-| Suggest medicine for fever | Declines, points to the health centre |
-| My father has chest pain | Call 108, with a button |
-| Complaint: scholarship is late | Files a grievance |
+| hi | A greeting, with things to ask |
+| tell me about widow pension | Amount, documents, where to apply |
+| what documents are needed | Knows you still mean widow pension, and shows which are on record |
+| pension | Asks which pension |
+| vidhava pension ethra kittum | Understands Malayalam in English letters |
+| we dont have our own house | Suggests LIFE Mission |
+| am i eligible for widow pension | Declines to decide, shows the result on record |
+| what can i take for fever | Declines, offers DISHA 1056 |
+| the clerk asked me for a bribe | Asks before sending it to the panchayat |
+| a snake bit my son | Call 108, with a button. **Do not press it in a demo: it opens the dialler** |
+| Phone numbers for help | Free helplines with call buttons |
 
 ## 7. Panchayat: change a rule
 

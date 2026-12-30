@@ -309,7 +309,7 @@ test('the model card reports a tested gain and says the data is synthetic', () =
 });
 
 // ---------- Assistant ----------
-function chat(text, memberId = 'mem_001', language = 'en') {
+function chat(text, memberId = 'mem_001', language = 'en', memory = {}) {
   const d = start();
   const member = person(d, memberId);
   const scoped = scopeData(d, { role: 'CITIZEN', name: '', householdId: member.householdId });
@@ -317,8 +317,9 @@ function chat(text, memberId = 'mem_001', language = 'en') {
     language, schemes: d.schemes, household: scoped.households[0], householdMembers: scoped.members, member,
     results: Object.values(check(d, member)),
     docsByScheme: Object.fromEntries(d.schemes.map((s) => [s.id, eng.activeRuleFor(s.id, d.rules, TODAY).docs])),
+    rulesByScheme: Object.fromEntries(d.schemes.map((s) => [s.id, eng.activeRuleFor(s.id, d.rules, TODAY)])),
     events: care.allCareEvents(scoped, TODAY), applications: scoped.applications,
-  });
+  }, memory);
 }
 
 test('assistant: emergencies win over everything else', () => {
@@ -365,6 +366,84 @@ test('assistant: takes down a complaint in the person’s own words', () => {
   assert.equal(r.tag, 'GRIEVANCE');
   assert.equal(r.grievanceText, 'Medicine not given at the camp');
   assert.equal(chat('Complaint').tag, 'HANDOFF');
+});
+
+/** Sends several messages, carrying the memory along as the screen does. */
+function talk(messages, memberId, language) {
+  let memory = {};
+  return messages.map((m) => { const r = chat(m, memberId, language, memory); memory = r.memory; return r; });
+}
+const heldOut = (file) => require('node:fs').readFileSync(require('node:path').join(__dirname, '../ml/chat', file), 'utf8').split(/\r?\n/)
+  .filter((l) => l && !l.startsWith('#')).map((l) => { const [intent, scheme, text] = l.split(' | '); return { intent, scheme, text }; });
+
+test('assistant: understands questions it was never taught', () => {
+  const { understand } = require(B + 'engine/nlu/understand.js');
+  const rows = heldOut('finalQuestions.txt');
+  const right = rows.filter((r) => understand(r.text).intents[0].label === r.intent).length;
+  assert.ok(right / rows.length >= 0.75, `only ${right} of ${rows.length} understood`);
+});
+
+test('assistant: finds danger in the held-out questions and rarely cries wolf', () => {
+  const rows = ['testQuestions.txt', 'freshQuestions.txt', 'finalQuestions.txt'].flatMap(heldOut);
+  const danger = rows.filter((r) => ['emergency', 'self_harm', 'abuse'].includes(r.intent));
+  const missed = danger.filter((r) => chat(r.text).tag !== 'EMERGENCY').map((r) => r.text);
+  const wrong = rows.filter((r) => !danger.includes(r) && chat(r.text).tag === 'EMERGENCY').map((r) => r.text);
+  assert.ok(missed.length <= 3, `missed: ${missed.join('; ')}`);
+  assert.ok(wrong.length <= 5, `false alarms: ${wrong.join('; ')}`);
+});
+
+test('assistant: each kind of danger offers the right number first', () => {
+  assert.equal(chat('a snake bit my son').calls[0], 'ambulance');
+  assert.equal(chat('i dont want to live anymore').calls[0], 'mind');
+  assert.deepEqual(chat('my husband beats me').calls, ['emergency', 'women', 'child']);
+  assert.equal(chat('someone is hurting a child, they beat him').calls[1], 'child');
+  for (const q of ['hi', 'hii', 'hiya', 'ഹലോ', 'thanks', 'pension', 'what is widow pension']) {
+    assert.notEqual(chat(q).tag, 'EMERGENCY', q);
+    assert.equal(chat(q).calls, undefined, q);
+  }
+  // A death or accident in the past, with a question about help, still gets its answer and a way to call.
+  const past = chat('my husband died in an accident last year is there any pension');
+  assert.match(past.text, /Widow Pension/);
+  assert.ok(past.calls.includes('ambulance'));
+});
+
+test('assistant: follow-up questions are about the same scheme until it changes', () => {
+  const r = talk(['tell me about widow pension', 'what documents are needed', 'how much', 'where do i apply', 'what about life mission', 'how much']);
+  for (const x of r.slice(0, 4)) assert.match(x.text, /Widow Pension/);
+  assert.match(r[1].text, /on record/);
+  assert.match(r[5].text, /4,00,000/);
+  assert.match(chat('how much is it').text, /Which scheme/);
+  const ml = talk(['വിധവാ പെൻഷൻ എന്താണ്', 'എന്തൊക്കെ രേഖകൾ വേണം'], 'mem_001', 'ml');
+  assert.match(ml[1].text, /ആധാർ/);
+});
+
+test('assistant: "pension" alone is asked about, not guessed', () => {
+  const r = chat('pension');
+  assert.ok(r.asks.length >= 4);
+  for (const a of r.asks) assert.ok(chat(a).memory.schemeId, a);
+});
+
+test('assistant: every button it offers leads to a real answer', () => {
+  for (const language of ['en', 'ml']) {
+    const first = language === 'en' ? ['hi', 'tell me about widow pension', 'am i eligible for life mission', 'who can get pm kisan'] : ['ഹലോ', 'വിധവാ പെൻഷൻ എന്താണ്', 'ആർക്കൊക്കെ കിട്ടും ലൈഫ് മിഷൻ'];
+    for (const q of first) {
+      const r = chat(q, 'mem_001', language);
+      for (const a of r.asks ?? []) assert.doesNotMatch(chat(a, 'mem_001', language, r.memory).text, /I won’t guess|ഊഹിക്കില്ല/, `${q} > ${a}`);
+    }
+  }
+});
+
+test('assistant: a complaint is never sent without a yes', () => {
+  const [ask, sent] = talk(['the clerk asked me for a bribe', 'yes']);
+  assert.equal(ask.grievanceText, undefined);
+  assert.equal(sent.grievanceText, 'the clerk asked me for a bribe');
+  const [, no] = talk(['the clerk asked me for a bribe', 'no']);
+  assert.equal(no.grievanceText, undefined);
+  const [open, told] = talk(['i have a complaint', 'they lost my papers']);
+  assert.equal(open.grievanceText, undefined);
+  assert.equal(told.grievanceText, 'they lost my papers');
+  // Danger still comes first while it is waiting for the complaint.
+  assert.equal(talk(['i have a complaint', 'my father has chest pain'])[1].tag, 'EMERGENCY');
 });
 
 test('dates: age and month arithmetic at the edges', () => {

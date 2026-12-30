@@ -36,6 +36,7 @@
     "build:engine": "tsc -p tsconfig.engine.json",
     "test": "npm run build:engine && node --test tests/engine.test.cjs tests/platform.test.cjs",
     "train-ml": "npm run build:engine && node ml/trainHybridRanker.cjs",
+    "train-chatbot": "npm run build:engine && node ml/trainChatbot.cjs && npm run build:engine && node ml/scoreChatbot.cjs finalQuestions.txt",
     "review-sheets": "npm run build:engine && node scripts/reviewSheets.cjs"
   },
   "private": true

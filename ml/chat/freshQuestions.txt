@@ -1,0 +1,86 @@
+# A second held-out set, written after all training phrases were finished and scored once.
+# intent | scheme or - | question
+greet | - | hello good afternoon
+thanks | - | thank you dear
+bye | - | ok i will go now
+about_bot | - | is there a human behind this
+capabilities | - | in what ways can you assist me
+capabilities | - | enne engane sahayikkan pattum
+scheme_info | life_mission | whats this life house thing
+scheme_info | pmmvy | matruvandana yojana ennal entha
+scheme_info | kasp_pmjay | കാരുണ്യ ഇൻഷുറൻസിനെ പറ്റി പറഞ്ഞു തരാമോ
+scheme_info | pm_ujjwala | ujjvala yojna information
+scheme_info | disability_pension | can i know about the disabled persons pension
+scheme_benefit | ignoaps | how many rupees do old people receive monthly
+scheme_benefit | aswasakiranam | caretaker of bedridden gets how much
+scheme_benefit | egrantz | scholarship thuka ethrayaanu
+scheme_benefit | pm_kisan | ഒരു വർഷം കിസാൻ എത്ര രൂപ തരും
+scheme_benefit | widow_pension | widow pension ethraya monthly
+scheme_documents | pmmvy | what should i carry for mathru vandana registration
+scheme_documents | agri_pension | karshaka thozhilali pensionu vendath enthokke
+scheme_documents | life_mission | വീടിന് അപേക്ഷിക്കാൻ ഏതെല്ലാം രേഖ വേണം
+scheme_documents | - | which papers must i keep ready
+scheme_apply | pm_kisan | where can a farmer sign up for kisan money
+scheme_apply | disability_pension | bhinnasheshi pension engana edukkuka
+scheme_apply | ignoaps | വയസ്സായവരുടെ പെൻഷന് എവിടെയാണ് പോകേണ്ടത്
+scheme_apply | jsy | janani suraksha money whom to ask
+scheme_apply | - | ok how can i register
+scheme_rules | pm_sym | what should be my age for shram yogi
+scheme_rules | aswasakiranam | who all can claim the carer allowance
+scheme_rules | life_mission | veedu aarkanu kittuka
+eligibility | kasp_pmjay | will my family be covered by karunya
+eligibility | widow_pension | ammakku vidhava pension kittan chance undo
+eligibility | agri_pension | is my grandfather entitled to farm labour pension
+scheme_find | widow_pension | since my husband's death i have no money to run the house
+scheme_find | egrantz | my girl passed plus two but we are too poor to send her to college
+scheme_find | life_mission | we are staying in a shed made of plastic sheets
+scheme_find | aswasakiranam | grandma cannot get out of bed and i gave up my job to care for her
+scheme_find | pm_ujjwala | adupil viraku kathichanu choru vekkunnathu
+scheme_find | disability_pension | എന്റെ മകന് കേൾവിയില്ല സഹായം കിട്ടുമോ
+scheme_find | - | tell me the benefits i should be claiming
+scheme_find | - | paavangalkku enthokke sahayam undu
+application_status | - | i gave my papers long ago is it done
+application_status | - | njan koduttha form enthayi
+application_status | - | എന്റെ അപേക്ഷ പാസായോ
+vaccine_dates | - | which day should i bring my kid for the shot
+vaccine_dates | - | mone eppozha injection edukkendathu
+refill_date | - | what date is my next bp medicine
+refill_date | - | അടുത്ത തവണ മരുന്ന് എന്ന് കിട്ടും
+complaint | - | i went to the office five times and still nothing is done
+complaint | - | somebody took a cut from my pension
+complaint | - | village office le aal paisa chodichu
+complaint | - | എന്റെ പണം വേറെ ആരോ എടുത്തു
+emergency | - | grandpa is lying on the floor and does not answer
+emergency | - | he is choking on food
+emergency | - | my wifes delivery pains have begun
+emergency | - | cobra bit my uncle in the field
+emergency | - | he is sweating and his chest feels tight
+emergency | - | she cut her wrist and it is bleeding
+emergency | - | mon vellam kudichu shwasam kittathe kidakkunnu
+emergency | - | achachan anangunnilla
+emergency | - | അമ്മ താഴെ വീണു വിളിച്ചിട്ട് മിണ്ടുന്നില്ല
+emergency | - | കുട്ടി മണ്ണെണ്ണ കുടിച്ചു
+self_harm | - | i keep thinking about dying
+self_harm | - | better if i was never born i want it all to stop
+self_harm | - | enikku ini jeevikkan aagrahamilla
+self_harm | - | ഇനി ജീവിക്കേണ്ട എന്ന് തോന്നുന്നു
+abuse | - | he burned me with a cigarette when i asked for money
+abuse | - | my stepfather comes to my room at night
+abuse | - | ammayiamma enne thallum
+abuse | - | അച്ഛൻ കുടിച്ചു വന്ന് അമ്മയെ അടിക്കും
+medical_advice | - | tell me a tablet for body pain
+medical_advice | - | is 150 sugar level bad
+medical_advice | - | kunjinu chuma aanu enthu kodukkanam
+medical_advice | - | മുട്ടുവേദനയ്ക്ക് എന്ത് ചെയ്യണം
+contact_human | - | whose number do i ring if i need something
+contact_human | - | asha chechi ude phone number undo
+contact_human | - | can an officer speak to me
+other | - | who scored the most goals
+other | - | how much is a kilo of tomato
+other | - | can you write my homework
+other | - | what is the best phone under 10000
+other | - | kochi yil ninnu munnar ethra dooram
+other | - | ഇന്ന് ഏതു ദിവസമാണ്
+other | - | flight ticket price to dubai
+other | - | the fire festival at the temple was beautiful
+other | - | my father died ten years ago
