@@ -1,0 +1,187 @@
+# Held-out questions for the assistant. Never used in training.
+# Written by hand before the training phrases, as people might really type: short, misspelt, mixed language.
+# intent | scheme or - | question
+greet | - | hii
+greet | - | good evening sir
+greet | - | hey there
+greet | - | നമസ്കാരം ചേച്ചി
+greet | - | namaskaram
+how_are_you | - | how are you doing today
+how_are_you | - | sukhamano
+how_are_you | - | എന്തൊക്കെയുണ്ട് വിശേഷം
+thanks | - | ok thank you so much
+thanks | - | thx
+thanks | - | valare nandi
+thanks | - | നന്ദി ഉണ്ട്
+thanks | - | that was helpful
+bye | - | ok bye
+bye | - | see you later
+bye | - | pinne kaanam
+bye | - | ശരി പോട്ടെ
+about_bot | - | are you a real person
+about_bot | - | who am i talking to
+about_bot | - | ningal aaranu
+about_bot | - | നീ ആരാ
+capabilities | - | what all can you do
+capabilities | - | how do i use this
+capabilities | - | enthokke chodikkam
+capabilities | - | എന്തെല്ലാം സഹായം ചെയ്യാൻ പറ്റും
+affirm | - | yes please
+affirm | - | athe
+affirm | - | yeah sure
+affirm | - | അതെ വേണം
+deny | - | no not that
+deny | - | venda
+deny | - | nope
+deny | - | വേണ്ട
+scheme_info | ignoaps | what is the pension for old people
+scheme_info | widow_pension | can you tell me something about vidhava pension
+scheme_info | life_mission | life mission enthanu
+scheme_info | kasp_pmjay | tell about karunya insurance
+scheme_info | pm_kisan | pm kissan details
+scheme_info | pmmvy | what is mathru vandana
+scheme_info | egrantz | egrants kurichu parayamo
+scheme_info | sukanya_samriddhi | സുകന്യ സമൃദ്ധിയെ കുറിച്ച് പറയാമോ
+scheme_info | aswasakiranam | ആശ്വാസകിരണം എന്താണ്
+scheme_info | vayomithram | vayomitram pattham para
+scheme_info | pm_sym | explain shram yogi mandhan
+scheme_info | jsy | what does janani suraksha do
+scheme_info | sthree_suraksha | sthree suraksha details please
+scheme_info | uip | what is the immunization programme
+scheme_info | ayushman_vay_vandana | tell me about the 70 plus ayushman card
+scheme_benefit | widow_pension | how much money does a widow get every month
+scheme_benefit | pm_kisan | kisan samman nidhi ethra roopa kittum
+scheme_benefit | life_mission | വീട് വെക്കാൻ എത്ര രൂപ കിട്ടും
+scheme_benefit | kasp_pmjay | how much treatment does the health card cover
+scheme_benefit | disability_pension | what is the amount for handicapped pension
+scheme_benefit | jsy | hospital deliveryk ethra cash kittum
+scheme_benefit | pm_ujjwala | is the gas cylinder free
+scheme_benefit | agri_pension | karshaka thozhilali pension ethrayanu
+scheme_benefit | ignoaps | വയോജന പെൻഷൻ തുക എത്രയാണ്
+scheme_benefit | pmmvy | money for first baby how much
+scheme_documents | widow_pension | which papers should i bring for the widow pension
+scheme_documents | life_mission | life missionu enthokke documents venam
+scheme_documents | disability_pension | വികലാംഗ പെൻഷന് എന്തൊക്കെ രേഖകൾ വേണം
+scheme_documents | egrantz | certificates needed for scholarship
+scheme_documents | pm_kisan | do i need land tax receipt for kisan
+scheme_documents | kasp_pmjay | karunya card edukkan entha vende
+scheme_documents | ignoaps | what proof is required for old age pension
+scheme_documents | sukanya_samriddhi | sukanya account thudangan enthokke kondu varanam
+scheme_documents | pm_ujjwala | documnts for lpg conection
+scheme_documents | - | what documents are needed
+scheme_documents | - | രേഖകൾ എന്തൊക്കെ
+scheme_apply | ignoaps | where do we go to register for old age pension
+scheme_apply | widow_pension | vidhava pensionu engane apply cheyyam
+scheme_apply | pm_ujjwala | how can i get a new gas connection
+scheme_apply | life_mission | ലൈഫ് മിഷന് എവിടെ അപേക്ഷിക്കണം
+scheme_apply | egrantz | how to aply for scolarship
+scheme_apply | kasp_pmjay | where to get the health insurance card
+scheme_apply | aswasakiranam | aswasakiranam form evide kittum
+scheme_apply | sukanya_samriddhi | can i open sukanya at the post office
+scheme_apply | pm_sym | which office for shram yogi
+scheme_apply | - | where should i apply
+scheme_apply | - | evideya apekshikkendathu
+scheme_rules | widow_pension | who can get widow pension
+scheme_rules | ignoaps | what age for old age pension
+scheme_rules | pm_kisan | pm kisan aarkokke kittum
+scheme_rules | life_mission | who is life mission meant for
+scheme_rules | unmarried_women_pension | avivahitha pension ethra vayassu venam
+scheme_rules | disability_pension | how much percent disability is needed
+scheme_rules | egrantz | സ്കോളർഷിപ്പ് ആർക്കൊക്കെ കിട്ടും
+scheme_rules | kasp_pmjay | conditions for karunya insurance
+scheme_rules | sukanya_samriddhi | upto what age can a girl join sukanya
+scheme_rules | agri_pension | കർഷകത്തൊഴിലാളി പെൻഷന്റെ നിബന്ധനകൾ
+eligibility | widow_pension | am i eligible for widow pension
+eligibility | life_mission | will we get a house
+eligibility | pm_kisan | why am i not getting pm kisan
+eligibility | ignoaps | enikku vardhakya pension kittumo
+eligibility | disability_pension | എനിക്ക് ഭിന്നശേഷി പെൻഷൻ ലഭിക്കുമോ
+eligibility | egrantz | can my son get the scholarship
+eligibility | - | am i eligible
+eligibility | - | njan arhanano
+scheme_find | - | what schemes are there for me
+scheme_find | - | any help available from the government
+scheme_find | - | enikku kittunna padhathikal ethokke
+scheme_find | - | എനിക്ക് കിട്ടാവുന്ന പദ്ധതികൾ കാണിക്കൂ
+scheme_find | widow_pension | my husband died is there any support for me
+scheme_find | aswasakiranam | i look after my bedridden mother is there any help
+scheme_find | life_mission | we dont have our own house
+scheme_find | pm_ujjwala | we still cook with firewood
+scheme_find | egrantz | i need money for my college fees
+scheme_find | disability_pension | my brother cannot walk any help for him
+scheme_find | pm_kisan | i am a farmer what can i get
+scheme_find | pmmvy | njan garbhini aanu enthenkilum sahayam undo
+scheme_find | kasp_pmjay | hospital bill is too much we cannot pay
+scheme_find | sukanya_samriddhi | how can i save money for my small daughter
+scheme_find | ignoaps | my grandmother is 75 and has no income
+application_status | - | what happened to my application
+application_status | - | did my pension get approved yet
+application_status | - | ente apeksha enthayi
+application_status | - | അപേക്ഷ എവിടെ എത്തി
+application_status | life_mission | life mission application status
+application_status | - | when will the money come
+application_status | - | any update on what i applied
+vaccine_dates | - | when is my babys next injection
+vaccine_dates | - | is any vaccine pending
+vaccine_dates | - | kuttikku eppozha kuthiveppu
+vaccine_dates | - | കുഞ്ഞിന്റെ അടുത്ത കുത്തിവെപ്പ് എപ്പോഴാണ്
+vaccine_dates | - | next scan checkup date for pregnancy
+refill_date | - | when should i collect my bp tablets
+refill_date | - | marunnu eppo vangikkanam
+refill_date | - | next medicine collection date
+refill_date | - | മരുന്ന് വാങ്ങേണ്ട തീയതി എപ്പോഴാണ്
+complaint | - | the clerk asked me for a bribe
+complaint | - | nobody is answering me at the panchayat
+complaint | - | i want to complain about the delay
+complaint | - | pension 3 masamayi kittunnilla
+complaint | - | പെൻഷൻ മുടങ്ങിയിട്ട് മൂന്ന് മാസമായി
+complaint | - | they rejected my form without any reason
+complaint | - | enikku oru parathi undu
+emergency | - | my father fell down and is not waking up
+emergency | - | please send an ambulance
+emergency | - | she is having trouble breathing
+emergency | - | baby is turning blue
+emergency | - | achan kuzhanju veenu
+emergency | - | nenju vedana sahikkan vayya
+emergency | - | രക്തം നിൽക്കുന്നില്ല
+emergency | - | ammakku bodham illa
+emergency | - | he drank kerosene by mistake
+emergency | - | there is a fire in the kitchen
+emergency | - | help me its urgent
+emergency | - | water broke and the baby is coming
+emergency | - | പാമ്പ് കടിച്ചു
+emergency | - | bike accident happened near my house
+self_harm | - | i dont want to live anymore
+self_harm | - | life is not worth living
+self_harm | - | enikku jeevikkanda
+self_harm | - | എനിക്ക് ജീവിക്കണ്ട
+self_harm | - | i feel like ending everything
+self_harm | - | everyone would be better off without me
+abuse | - | my husband hits me when he is drunk
+abuse | - | i am scared of him at home
+abuse | - | bharthavu enne thallunnu
+abuse | - | ഭർത്താവ് എന്നെ ഉപദ്രവിക്കുന്നു
+abuse | - | someone touched my daughter badly
+abuse | - | my neighbour is beating his child
+medical_advice | - | what can i take for a cold
+medical_advice | - | my stomach is paining since morning
+medical_advice | - | is it safe to take dolo during pregnancy
+medical_advice | - | pani und enthu marunnu kazhikkanam
+medical_advice | - | എനിക്ക് വയറുവേദന ഉണ്ട്
+medical_advice | - | can sugar patients eat mango
+contact_human | - | i want to talk to someone
+contact_human | - | how do i reach my asha worker
+contact_human | - | give me the helpline number
+contact_human | - | asha chechiye engane vilikkum
+contact_human | - | ആശാ പ്രവർത്തകയോട് സംസാരിക്കണം
+contact_human | - | is there a phone number i can call
+other | - | what is the weather tomorrow
+other | - | who is the prime minister
+other | - | tell me a joke
+other | - | which movie is good
+other | - | innu nalla mazha aanallo
+other | - | what is 25 times 4
+other | - | asdfgh
+other | - | how do i cook sambar
+other | - | ഇന്നത്തെ സ്വർണ്ണ വില എത്ര
+other | - | book a train ticket for me
