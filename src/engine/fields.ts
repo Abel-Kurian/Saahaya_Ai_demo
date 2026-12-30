@@ -96,6 +96,7 @@ export const FIELDS: FieldDef[] = [
   { scope: 'household', field: 'areaType', kind: 'choice', en: 'Area', ml: 'പ്രദേശം', askEn: 'Rural or urban', askMl: 'ഗ്രാമമോ നഗരമോ', options: FIELD_OPTIONS.areaType },
   { scope: 'household', field: 'rationCardType', kind: 'choice', en: 'Ration card', ml: 'റേഷൻ കാർഡ്', askEn: 'Ration card colour', askMl: 'റേഷൻ കാർഡിന്റെ നിറം', options: FIELD_OPTIONS.rationCardType },
   { scope: 'household', field: 'incomeBand', kind: 'choice', en: 'Household income', ml: 'കുടുംബ വരുമാനം', askEn: 'Household income', askMl: 'കുടുംബ വരുമാനം', options: FIELD_OPTIONS.incomeBand },
+  { scope: 'household', field: 'incomeUpTo1Lakh', kind: 'boolean', en: 'Family income ₹1 lakh a year or less', ml: 'കുടുംബ വരുമാനം വർഷം ₹1 ലക്ഷമോ അതിൽ കുറവോ', askEn: 'Is the family’s income ₹1 lakh a year or less?', askMl: 'കുടുംബത്തിന്റെ വാർഷിക വരുമാനം ₹1 ലക്ഷമോ അതിൽ കുറവോ ആണോ?' },
   { scope: 'household', field: 'landCents', kind: 'number', en: 'Land owned (cents)', ml: 'ഭൂമി (സെന്റ്)', askEn: 'Land owned, in cents', askMl: 'സ്വന്തം ഭൂമി (സെന്റ്)' },
   { scope: 'household', field: 'houseType', kind: 'choice', en: 'House type', ml: 'വീടിന്റെ തരം', askEn: 'House type', askMl: 'വീടിന്റെ തരം', options: FIELD_OPTIONS.houseType },
   { scope: 'household', field: 'hasLpg', kind: 'boolean', en: 'Has an LPG connection', ml: 'LPG കണക്ഷൻ ഉണ്ട്', askEn: 'Is there an LPG connection?', askMl: 'LPG കണക്ഷൻ ഉണ്ടോ?' },

@@ -87,12 +87,36 @@ test('a device with saved records gets newly added schemes and keeps its edited 
   assert.equal(now.rules.length, d.rules.length);
   assert.equal(now.rules[0], edited);
   assert.equal(addNewSchemes(now), now);
+  const widow = d.rules.find((r) => r.schemeId === 'widow_pension');
+  const before = { ...widow, version: 4 };
+  const others = d.rules.filter((r) => r !== widow);
+  assert.deepEqual(addNewSchemes({ ...d, rules: [before, ...others] }).rules.filter((r) => r.schemeId === 'widow_pension'), [widow]);
+  const published = { ...d, rules: [before, { ...widow, version: 5, urgency: 1 }, ...others] };
+  assert.equal(addNewSchemes(published), published);
 });
 
 test('widow pension is for women only', () => {
   const d = start();
   assert.equal(outcome(d, 'mem_001', 'widow_pension'), 'eligible');
   assert.equal(outcome(d, 'mem_001', 'widow_pension', { gender: 'male' }), 'not_eligible');
+});
+
+test('pensions need a family income of ₹1 lakh or less', () => {
+  const d = start();
+  const at = (scheme, value) => check({ ...d, households: d.households.map((h) => ({ ...h, incomeUpTo1Lakh: value })) }, { ...person(d, 'mem_001'), disabilityPct: 50 })[scheme].outcome;
+  for (const id of ['ignoaps', 'agri_pension', 'widow_pension', 'disability_pension']) assert.deepEqual([at(id, true), at(id, false), at(id, undefined)], ['eligible', 'not_eligible', 'missing_info'], id);
+  const scan = (annualIncome) => act.applyCertificate(d, TODAY, 'mem_001', { docType: DOC.income, annualIncome }).households.find((h) => h.id === 'hh_001').incomeUpTo1Lakh;
+  assert.deepEqual([scan(100000), scan(100001), scan(undefined)], [true, false, true]);
+});
+
+test('a widow with a disability may have a second pension, and others may not', () => {
+  const d = start();
+  const widow = (over) => outcome(d, 'mem_001', 'widow_pension', over);
+  assert.equal(widow({ onOtherPension: true }), 'not_eligible');
+  assert.equal(widow({ onOtherPension: undefined }), 'missing_info');
+  assert.equal(widow({ onOtherPension: true, disabilityPct: 40 }), 'eligible');
+  assert.equal(widow({ onOtherPension: true, disabilityPct: 39 }), 'not_eligible');
+  assert.equal(check(d, person(d, 'mem_006')).widow_pension, undefined);
 });
 
 test('an unanswered exclusion question gives "missing", never "eligible"', () => {

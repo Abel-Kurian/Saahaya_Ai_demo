@@ -32,6 +32,8 @@ export interface Household {
   areaType: AreaType;
   rationCardType: RationCardType;
   incomeBand: IncomeBand;
+  /** Family income of ₹1 lakh a year or less. The welfare pensions need this. */
+  incomeUpTo1Lakh?: boolean;
   landCents?: number;
   houseType: HouseType;
   hasLpg?: boolean;

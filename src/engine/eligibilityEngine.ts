@@ -144,7 +144,8 @@ export function evaluateMemberAllSchemes(
   const results: EligibilityResult[] = [];
   for (const scheme of schemes) {
     const rule = activeRuleFor(scheme.id, rules, today);
-    if (!rule) continue;
+    // Nothing to suggest for a scheme they already receive.
+    if (!rule || member.schemesReceived.includes(scheme.id)) continue;
     const base = evaluateRuleForMember(member, household, scheme, rule, { ...ctx, today });
     results.push({ ...base, mlRanking: ctx.unranked ? undefined : scoreWithHybridModel(member, household, base, rule, today) });
   }

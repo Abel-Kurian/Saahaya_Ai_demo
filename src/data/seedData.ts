@@ -66,6 +66,7 @@ export function buildSeed(today: string = todayISO()): SeedData {
     areaType: ward === 'Ward 5' ? 'urban' : 'rural',
     rationCardType: 'PHH',
     incomeBand: 'LOW',
+    incomeUpTo1Lakh: true,
     landCents: 5,
     houseType: 'semi_pucca',
     hasLpg: true,
@@ -118,16 +119,16 @@ export function buildSeed(today: string = todayISO()): SeedData {
     household('hh_001', 'Lakshmi Amma', 'Ward 4', {
       rationCardType: 'AAY', incomeBand: 'BPL', landCents: 0, houseType: 'kacha', hasLpg: false, phone: '9000000001',
     }),
-    household('hh_002', 'Rajan K.', 'Ward 4', { landCents: 18, phone: '9000000002', preferredLanguage: 'en' }),
+    household('hh_002', 'Rajan K.', 'Ward 4', { incomeUpTo1Lakh: false, landCents: 18, phone: '9000000002', preferredLanguage: 'en' }),
     household('hh_003', 'Fathima Beevi', 'Ward 5', { landCents: 4, hasPmJaySecc: false, phone: '9000000003', phoneOwner: 'Suhara P.' }),
     household('hh_004', 'Mary Joseph', 'Ward 4', { rationCardType: 'AAY', incomeBand: 'BPL', landCents: 3, hasPmJaySecc: undefined, phone: '9000000004' }),
-    household('hh_005', 'Suresh Babu', 'Ward 4', { rationCardType: 'BLUE', landCents: 7, houseType: 'pucca', phone: '9000000005', preferredLanguage: 'en' }),
+    household('hh_005', 'Suresh Babu', 'Ward 4', { rationCardType: 'BLUE', incomeUpTo1Lakh: false, landCents: 7, houseType: 'pucca', phone: '9000000005', preferredLanguage: 'en' }),
     household('hh_006', 'Omana Kuttan', 'Ward 4', {
       rationCardType: 'AAY', incomeBand: 'BPL', landCents: 0, houseType: 'homeless', hasLpg: false, phone: '', smsConsent: false,
     }),
     household('hh_007', 'Abdul Rahman', 'Ward 5', { landCents: 6, phone: '9000000007' }),
     household('hh_008', 'Thomas Varghese', 'Ward 5', {
-      rationCardType: 'WHITE', incomeBand: 'MIDDLE', landCents: 32, houseType: 'pucca', hasPmJaySecc: false, phone: '9000000008', preferredLanguage: 'en',
+      rationCardType: 'WHITE', incomeBand: 'MIDDLE', incomeUpTo1Lakh: false, landCents: 32, houseType: 'pucca', hasPmJaySecc: false, phone: '9000000008', preferredLanguage: 'en',
     }),
   ];
 

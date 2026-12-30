@@ -240,6 +240,7 @@ function Facts({ member: m, household: h, onEdit, onEditHome }: { member: Member
   const home: [string, string][] = [
     [tr('Ration card', 'റേഷൻ കാർഡ്'), FIELD_OPTIONS.rationCardType.find((o) => o.value === h.rationCardType)?.[lang] ?? ''],
     [tr('Income', 'വരുമാനം'), label('household', 'incomeBand', h.incomeBand)],
+    [tr('₹1 lakh a year or less', 'വർഷം ₹1 ലക്ഷമോ കുറവോ'), yesNo(h.incomeUpTo1Lakh)],
     [tr('House', 'വീട്'), label('household', 'houseType', h.houseType)],
     [tr('Land', 'ഭൂമി'), h.landCents === undefined ? tr('Not asked', 'ചോദിച്ചിട്ടില്ല') : tr(`${h.landCents} cents`, `${h.landCents} സെന്റ്`)],
     [tr('LPG connection', 'LPG കണക്ഷൻ'), yesNo(h.hasLpg)],

@@ -66,12 +66,18 @@ export function createEmptyData(): AppData {
   };
 }
 
-/** Schemes added to the app since this device last saved. Rules the admin has edited are left alone. */
+/** Brings a device's saved schemes and rules up to the app's. Rules an admin has published over are left alone. */
 export function addNewSchemes<T extends Pick<AppData, 'schemes' | 'rules'>>(data: T): T {
   const known = new Set(data.schemes.map((s) => s.id));
   const added = SCHEMES_CATALOG.filter((s) => !known.has(s.id));
-  if (added.length === 0) return data;
-  return { ...data, schemes: [...data.schemes, ...added], rules: [...data.rules, ...DEFAULT_RULES.filter((r) => !known.has(r.schemeId))] };
+  // Publishing a rule keeps the old one, so a single saved rule is the one the app came with.
+  const newer = DEFAULT_RULES.filter((r) => {
+    const saved = data.rules.filter((x) => x.schemeId === r.schemeId);
+    return saved.length === 0 ? !known.has(r.schemeId) : saved.length === 1 && saved[0].version < r.version;
+  });
+  if (added.length === 0 && newer.length === 0) return data;
+  const replaced = new Set(newer.map((r) => r.schemeId));
+  return { ...data, schemes: [...data.schemes, ...added], rules: [...data.rules.filter((r) => !replaced.has(r.schemeId)), ...newer] };
 }
 
 /** Takes every family off the device. Schemes, published rules and the audit log stay. */

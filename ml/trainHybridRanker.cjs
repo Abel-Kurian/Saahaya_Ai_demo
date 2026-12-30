@@ -59,6 +59,7 @@ function makePerson(rng, i) {
     areaType: chance(0.7) ? 'rural' : 'urban',
     rationCardType,
     incomeBand,
+    incomeUpTo1Lakh: incomeBand === 'BPL',
     landCents: chance(0.06) ? undefined : landless ? 0 : 1 + Math.floor(rng() * 60),
     houseType: incomeBand === 'BPL' ? pick(['homeless', 'kacha', 'semi_pucca']) : pick(['semi_pucca', 'pucca', 'pucca']),
     hasLpg: chance(0.05) ? undefined : !(incomeBand === 'BPL' && chance(0.45)),

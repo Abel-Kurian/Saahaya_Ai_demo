@@ -23,6 +23,7 @@ export function HouseholdForm({ household: old, onClose, onSaved }: { household?
   const [areaType, setAreaType] = useState<AreaType>(old?.areaType ?? 'rural');
   const [ration, setRation] = useState(old?.rationCardType);
   const [income, setIncome] = useState(old?.incomeBand);
+  const [upTo1Lakh, setUpTo1Lakh] = useState(old?.incomeUpTo1Lakh);
   const [house, setHouse] = useState(old?.houseType);
   const [land, setLand] = useState(old?.landCents?.toString() ?? '');
   const [hasLpg, setHasLpg] = useState(old?.hasLpg);
@@ -49,7 +50,7 @@ export function HouseholdForm({ household: old, onClose, onSaved }: { household?
     setShowErrors(false);
     if (step < last) return setStep(step + 1);
     const details = {
-      headName: headName.trim(), panchayat: panchayat.trim(), areaType, rationCardType: ration!, incomeBand: income!, landCents: land === '' ? undefined : Number(land), houseType: house!,
+      headName: headName.trim(), panchayat: panchayat.trim(), areaType, rationCardType: ration!, incomeBand: income!, incomeUpTo1Lakh: income === 'BPL' || income === 'LOW' ? upTo1Lakh : false, landCents: land === '' ? undefined : Number(land), houseType: house!,
       hasLpg, hasPmJaySecc: secc, phone, phoneOwner: phoneOwner.trim() || headName.trim(), preferredLanguage: language, smsConsent: sms,
     };
     if (old) {
@@ -105,6 +106,11 @@ export function HouseholdForm({ household: old, onClose, onSaved }: { household?
           <Field label={tr('Household income', 'കുടുംബ വരുമാനം')} hint={tr('Low means up to ₹3 lakh a year.', 'താഴ്ന്നത്: വർഷം ₹3 ലക്ഷം വരെ.')} error={showErrors && !income ? need : undefined}>
             <Chips options={optionsFor(FIELD_OPTIONS.incomeBand, lang) as Option<IncomeBand>[]} value={income} onChange={setIncome} />
           </Field>
+          {(income === 'BPL' || income === 'LOW') && (
+            <Field label={tr('Family income ₹1 lakh a year or less', 'കുടുംബ വരുമാനം വർഷം ₹1 ലക്ഷമോ അതിൽ കുറവോ')} hint={tr('About ₹8,300 a month for the whole family. Decides the pensions.', 'കുടുംബത്തിന് മുഴുവൻ മാസം ഏകദേശം ₹8,300. പെൻഷനുകൾ ഇതനുസരിച്ചാണ്.')}>
+              <YesNo label="1 lakh" value={upTo1Lakh} onChange={setUpTo1Lakh} />
+            </Field>
+          )}
           <Field label={tr('House type', 'വീടിന്റെ തരം')} error={showErrors && !house ? need : undefined}>
             <Chips options={optionsFor(FIELD_OPTIONS.houseType, lang) as Option<HouseType>[]} value={house} onChange={setHouse} />
           </Field>

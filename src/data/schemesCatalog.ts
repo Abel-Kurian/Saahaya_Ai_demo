@@ -458,18 +458,20 @@ export function finishRule(draft: RuleDraft): EligibilityRule {
 
 const LOW_INCOME = h('incomeBand', 'in', ['BPL', 'LOW']);
 const SC = m('casteCategory', 'in', ['SC']);
+/** The limit on the official pension page. */
+const UP_TO_1_LAKH = h('incomeUpTo1Lakh', '=', true);
 const PRIORITY_CARD = h('rationCardType', 'in', ['AAY', 'PHH']);
 
 export const DEFAULT_RULES: EligibilityRule[] = [
   finishRule({
-    schemeId: 'ignoaps', version: 2, effectiveFrom: '2026-01-01', urgency: 3,
-    all: [m('age', '>=', 60), LOW_INCOME],
+    schemeId: 'ignoaps', version: 3, effectiveFrom: '2026-01-01', urgency: 3,
+    all: [m('age', '>=', 60), LOW_INCOME, UP_TO_1_LAKH],
     none: [m('isTaxPayer', '=', true), m('hasServicePension', '=', true)],
     docs: [DOC.aadhaar, DOC.ration, DOC.income, DOC.bank],
   }),
   finishRule({
-    schemeId: 'agri_pension', version: 2, effectiveFrom: '2026-01-01', urgency: 2,
-    all: [m('age', '>=', 60), m('occupation', 'in', ['agri_worker']), LOW_INCOME],
+    schemeId: 'agri_pension', version: 3, effectiveFrom: '2026-01-01', urgency: 2,
+    all: [m('age', '>=', 60), m('occupation', 'in', ['agri_worker']), LOW_INCOME, UP_TO_1_LAKH],
     none: [m('isTaxPayer', '=', true), m('hasServicePension', '=', true)],
     docs: [DOC.aadhaar, DOC.welfareBoard, DOC.income, DOC.bank],
   }),
@@ -479,9 +481,11 @@ export const DEFAULT_RULES: EligibilityRule[] = [
     docs: [DOC.aadhaar, DOC.ration],
   }),
   finishRule({
-    schemeId: 'widow_pension', version: 4, effectiveFrom: '2026-02-01', urgency: 3,
-    all: [m('gender', 'in', ['female']), m('maritalStatus', 'in', ['widowed', 'deserted']), LOW_INCOME],
-    none: [m('onOtherPension', '=', true), m('isTaxPayer', '=', true)],
+    schemeId: 'widow_pension', version: 5, effectiveFrom: '2026-02-01', urgency: 3,
+    all: [m('gender', 'in', ['female']), m('maritalStatus', 'in', ['widowed', 'deserted']), LOW_INCOME, UP_TO_1_LAKH],
+    // One pension each, except that a person with a disability may have a second.
+    any: [m('onOtherPension', '=', false), m('disabilityPct', '>=', 40)],
+    none: [m('isTaxPayer', '=', true)],
     docs: [DOC.death, DOC.ration, DOC.aadhaar, DOC.notRemarried],
   }),
   finishRule({
@@ -500,8 +504,8 @@ export const DEFAULT_RULES: EligibilityRule[] = [
     docs: [DOC.ration, DOC.aadhaar, DOC.selfDeclaration],
   }),
   finishRule({
-    schemeId: 'disability_pension', version: 2, effectiveFrom: '2026-01-01', urgency: 3,
-    all: [m('disabilityPct', '>=', 40), LOW_INCOME],
+    schemeId: 'disability_pension', version: 3, effectiveFrom: '2026-01-01', urgency: 3,
+    all: [m('disabilityPct', '>=', 40), LOW_INCOME, UP_TO_1_LAKH],
     none: [m('isTaxPayer', '=', true)],
     docs: [DOC.disability, DOC.income, DOC.ration, DOC.bank],
   }),

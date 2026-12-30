@@ -185,7 +185,7 @@ export function applyCertificate(data: AppData, today: string, memberId: string,
     if (h.id !== member.householdId) return h;
     // A low income figure does not take away a household's BPL status, which comes from the BPL list.
     const incomeBand = parsed.incomeBand === 'LOW' && h.incomeBand === 'BPL' ? 'BPL' : parsed.incomeBand ?? h.incomeBand;
-    return { ...h, rationCardType: parsed.rationCardType ?? h.rationCardType, incomeBand };
+    return { ...h, rationCardType: parsed.rationCardType ?? h.rationCardType, incomeBand, incomeUpTo1Lakh: parsed.annualIncome === undefined ? h.incomeUpTo1Lakh : parsed.annualIncome <= 100000 };
   });
   return commit(data, { members: replace(data.members, updated), households }, today, {
     permission: 'household.edit',
